@@ -51,13 +51,28 @@ namespace JewelryStore
             Font = new Font("Segoe UI", 9F);
 
             BuildShell();
+
+            // Запоминаем окно, чтобы можно было переключаться между страницами
+            Navigator.Register(this);
         }
 
         // Наследники переопределяют, если нужна реакция на поиск
         protected virtual void OnSearchChanged() { }
 
-        // Клик по пункту меню (сюда позже можно добавить переходы между окнами)
-        protected virtual void OnMenuItemClick(int index) { }
+        // Клик по пункту меню: переход на нужную страницу
+        protected virtual void OnMenuItemClick(int index)
+        {
+            switch (index)
+            {
+                case 1:
+                    Navigator.Open<show_all_people>(this);
+                    break;
+
+                case 2:
+                    Navigator.Open<show_jewelry>(this);
+                    break;
+            }
+        }
 
         protected static Panel CreatePanel(Color color, int radius)
             => UiHelper.CreatePanel(color, radius);
