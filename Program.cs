@@ -1,3 +1,4 @@
+
 using System;
 using System.Windows.Forms;
 
@@ -10,9 +11,9 @@ namespace JewelryStore
         {
             ApplicationConfiguration.Initialize();
 
-            Database.Initialize();   // создаёт базу и заполняет её, если её ещё нет
+            Database.Initialize();
 
-            Application.Run(new show_all_people());
+            Application.Run(new show_home());
         }
     }
 }

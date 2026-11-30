@@ -1,4 +1,5 @@
-﻿using System.Drawing;
+﻿using System.Collections.Generic;
+using System.Drawing;
 using System.Windows.Forms;
 
 using Color = System.Drawing.Color;
@@ -21,6 +22,8 @@ namespace JewelryStore
         // Рабочая область справа — сюда наследники добавляют свои элементы
         protected readonly Panel contentHost = new();
 
+        private const int ReportsIndex = 6;
+
         private static readonly string[] MenuItems =
         {
             "Головна",
@@ -28,15 +31,18 @@ namespace JewelryStore
             "Ювелірні вироби",
             "Продажі та замовлення",
             "Постачання",
-            "Ремонт виробів"
+            "Ремонт виробів",
+            "Звіти"
         };
 
         private static readonly string[] MenuIcons =
         {
-            "▦", "👤", "◇", "⇄", "♧", "⚒"
+            "▦", "👤", "◇", "⇄", "♧", "⚒", "▤"
         };
 
         private readonly int selectedMenuIndex;
+        private readonly List<Button> reportButtons = new();
+        private FlowLayoutPanel? reportMenu;
 
         // selectedMenuIndex — какой пункт меню подсветить в этом окне
         public BaseShellForm(int selectedMenuIndex = 0)
@@ -59,17 +65,46 @@ namespace JewelryStore
         // Наследники переопределяют, если нужна реакция на поиск
         protected virtual void OnSearchChanged() { }
 
-        // Клик по пункту меню: переход на нужную страницу
+        // Клик по отчёту в раскрытом списке "Звіти":
+        // с любой страницы открывает страницу отчётов на нужном отчёте
+        protected virtual void OnReportMenuClick(int index) =>
+            Navigator.OpenReport(this, ReportService.All[index].Id);
+
+        // Подсветить выбранный отчёт в левом списке
+        protected void HighlightReport(int index)
+        {
+            for (int i = 0; i < reportButtons.Count; i++)
+            {
+                bool selected = i == index;
+
+                reportButtons[i].BackColor = selected ? Color.FromArgb(232, 240, 255) : Color.White;
+                reportButtons[i].ForeColor = selected ? accent : textColor;
+                reportButtons[i].Font = new Font(
+                    "Segoe UI", 8.5F, selected ? FontStyle.Bold : FontStyle.Regular);
+            }
+        }
+
+        // Клик по пункту меню
         protected virtual void OnMenuItemClick(int index)
         {
             switch (index)
             {
+                case 0:
+                    Navigator.Open<show_home>(this);
+                    break;
+
                 case 1:
                     Navigator.Open<show_all_people>(this);
                     break;
 
                 case 2:
                     Navigator.Open<show_jewelry>(this);
+                    break;
+
+                case ReportsIndex:
+                    // "Звіти" раскрывает / сворачивает список отчётов прямо в левой панели
+                    if (reportMenu != null)
+                        reportMenu.Visible = !reportMenu.Visible;
                     break;
             }
         }
@@ -105,7 +140,7 @@ namespace JewelryStore
             {
                 Text = "Адміністратор 1  ▼",
                 Dock = DockStyle.Left,
-                Width = 190,
+                Width = 250,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font("Segoe UI", 12F, FontStyle.Bold),
                 ForeColor = accent
@@ -116,8 +151,8 @@ namespace JewelryStore
             searchBox.PlaceholderText = "Пошук клієнта...";
             searchBox.Font = new Font("Segoe UI", 10F);
             searchBox.BorderStyle = BorderStyle.FixedSingle;
-            searchBox.Size = new Size(230, 29);
-            searchBox.Location = new Point(205, 14);
+            searchBox.Size = new Size(260, 29);
+            searchBox.Location = new Point(265, 14);
             searchBox.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             searchBox.TextChanged += (s, e) => OnSearchChanged();
 
@@ -133,7 +168,7 @@ namespace JewelryStore
                 Margin = new Padding(0)
             };
 
-            body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
             root.Controls.Add(body, 0, 1);
@@ -181,8 +216,9 @@ namespace JewelryStore
                 var button = new Button
                 {
                     Text = MenuIcons[i] + "    " + MenuItems[i],
-                    Width = 180,
-                    Height = 43,
+                    Width = 200,
+                    Height = 41,
+                    AutoEllipsis = true,
                     FlatStyle = FlatStyle.Flat,
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(10, 0, 2, 0),
@@ -207,7 +243,39 @@ namespace JewelryStore
                 button.Click += (s, e) => OnMenuItemClick(index);
 
                 navigationList.Controls.Add(button);
+
+                // Под пунктом "Звіти" находится список отчётов
+                if (i == ReportsIndex)
+                {
+                    reportMenu = BuildReportMenu();
+                    navigationList.Controls.Add(reportMenu);
+                }
             }
+
+            // Кнопки растягиваются по ширине панели (чтобы подписи не обрезались)
+            void FitButtons()
+            {
+                int width = navigationList.ClientSize.Width;
+
+                if (width <= 60)
+                    return;
+
+                foreach (Control control in navigationList.Controls)
+                {
+                    if (control is Button button)
+                    {
+                        button.Width = width - button.Margin.Horizontal;
+                    }
+                    else if (control is FlowLayoutPanel menu)
+                    {
+                        foreach (Control sub in menu.Controls)
+                            sub.Width = width - menu.Margin.Horizontal - sub.Margin.Horizontal;
+                    }
+                }
+            }
+
+            navigationList.ClientSizeChanged += (s, e) => FitButtons();
+            FitButtons();
 
             var sideFooter = CreatePanel(Color.White, 12);
 
@@ -230,6 +298,54 @@ namespace JewelryStore
             contentHost.Margin = new Padding(0);
 
             body.Controls.Add(contentHost, 1, 0);
+        }
+
+        // Список отчётов под пунктом "Звіти"
+        private FlowLayoutPanel BuildReportMenu()
+        {
+            var menu = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.White,
+                Margin = new Padding(16, 0, 0, 6),
+                Padding = new Padding(0),
+
+                // На странице отчётов список раскрыт сразу, на остальных — свёрнут
+                Visible = selectedMenuIndex == ReportsIndex
+            };
+
+            for (int r = 0; r < ReportService.All.Count; r++)
+            {
+                int reportIndex = r;
+
+                var sub = new Button
+                {
+                    Text = ReportService.All[r].Title,
+                    Width = 170,
+                    Height = 30,
+                    AutoEllipsis = true,
+                    FlatStyle = FlatStyle.Flat,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Padding = new Padding(8, 0, 0, 0),
+                    BackColor = Color.White,
+                    ForeColor = textColor,
+                    Font = new Font("Segoe UI", 8.5F),
+                    Cursor = Cursors.Hand,
+                    Margin = new Padding(0, 1, 0, 1),
+                    UseVisualStyleBackColor = false
+                };
+
+                sub.FlatAppearance.BorderSize = 0;
+                sub.Click += (s, e) => OnReportMenuClick(reportIndex);
+
+                reportButtons.Add(sub);
+                menu.Controls.Add(sub);
+            }
+
+            return menu;
         }
     }
 }

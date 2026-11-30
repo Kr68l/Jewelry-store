@@ -32,5 +32,14 @@ namespace JewelryStore
             next.Show();
             current.Hide();
         }
+
+        // Открыть страницу "Звіти" сразу на нужном отчёте
+        public static void OpenReport(Form current, string reportId)
+        {
+            Open<show_reports>(current);
+
+            if (forms.TryGetValue(typeof(show_reports), out var form) && form is show_reports reports)
+                reports.SelectReport(reportId);
+        }
     }
 }

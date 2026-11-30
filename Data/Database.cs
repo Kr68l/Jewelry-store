@@ -1,5 +1,8 @@
-﻿using System;
+﻿
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Data.Sqlite;
 
 namespace JewelryStore
@@ -23,7 +26,7 @@ namespace JewelryStore
             return connection;
         }
 
-        // Создаёт таблицы и заполняет их, если они пустые
+        // Создаёт таблицы и заполняет их демо-данными, если они пустые
         public static void Initialize()
         {
             if (initialized)
@@ -33,155 +36,245 @@ namespace JewelryStore
 
             Exec(connection, null, @"
                 CREATE TABLE IF NOT EXISTS Cities (
-                    Id   INTEGER PRIMARY KEY,
+                    Id INTEGER PRIMARY KEY,
                     Name TEXT NOT NULL UNIQUE
                 );
 
                 CREATE TABLE IF NOT EXISTS Branches (
-                    Id     INTEGER PRIMARY KEY,
+                    Id INTEGER PRIMARY KEY,
                     CityId INTEGER NOT NULL REFERENCES Cities(Id),
                     Number INTEGER NOT NULL,
                     UNIQUE (CityId, Number)
                 );
 
                 CREATE TABLE IF NOT EXISTS JewelryTypes (
-                    Id   INTEGER PRIMARY KEY,
+                    Id INTEGER PRIMARY KEY,
                     Name TEXT NOT NULL UNIQUE
                 );
 
                 CREATE TABLE IF NOT EXISTS Materials (
-                    Id   INTEGER PRIMARY KEY,
+                    Id INTEGER PRIMARY KEY,
                     Name TEXT NOT NULL UNIQUE
                 );
 
                 CREATE TABLE IF NOT EXISTS Clients (
-                    Id       INTEGER PRIMARY KEY,
+                    Id INTEGER PRIMARY KEY,
                     FullName TEXT NOT NULL,
-                    BranchId INTEGER NOT NULL REFERENCES Branches(Id)
+                    BranchId INTEGER NOT NULL REFERENCES Branches(Id),
+                    CreatedAt TEXT NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS Sales (
-                    Id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ClientId      INTEGER NOT NULL REFERENCES Clients(Id),
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ClientId INTEGER NOT NULL REFERENCES Clients(Id),
                     JewelryTypeId INTEGER NOT NULL REFERENCES JewelryTypes(Id),
-                    MaterialId    INTEGER NOT NULL REFERENCES Materials(Id),
-                    SaleDate      TEXT NOT NULL,
-                    Price         REAL NOT NULL
+                    MaterialId INTEGER NOT NULL REFERENCES Materials(Id),
+                    SaleDate TEXT NOT NULL,
+                    Price REAL NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS Jewelry (
-                    Id            INTEGER PRIMARY KEY,
-                    Name          TEXT NOT NULL,
-                    Article       TEXT NOT NULL UNIQUE,
+                    Id INTEGER PRIMARY KEY,
+                    Name TEXT NOT NULL,
+                    Article TEXT NOT NULL UNIQUE,
                     JewelryTypeId INTEGER NOT NULL REFERENCES JewelryTypes(Id),
-                    MaterialId    INTEGER NOT NULL REFERENCES Materials(Id),
-                    Weight        REAL NOT NULL,
-                    Stone         TEXT NOT NULL DEFAULT '',
-                    Description   TEXT NOT NULL DEFAULT '',
-                    Price         INTEGER NOT NULL,
-                    Stock         INTEGER NOT NULL DEFAULT 0,
-                    ImageFile     TEXT NOT NULL DEFAULT ''
+                    MaterialId INTEGER NOT NULL REFERENCES Materials(Id),
+                    Fineness INTEGER NOT NULL DEFAULT 0,
+                    Weight REAL NOT NULL,
+                    Stone TEXT NOT NULL DEFAULT '',
+                    Description TEXT NOT NULL DEFAULT '',
+                    Price INTEGER NOT NULL,
+                    Stock INTEGER NOT NULL DEFAULT 0,
+                    ImageFile TEXT NOT NULL DEFAULT ''
                 );
 
                 CREATE TABLE IF NOT EXISTS Orders (
-                    Id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                    BranchId      INTEGER NOT NULL REFERENCES Branches(Id),
-                    CreatedAt     TEXT NOT NULL,
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    BranchId INTEGER NOT NULL REFERENCES Branches(Id),
+                    CreatedAt TEXT NOT NULL,
                     PaymentMethod TEXT NOT NULL,
-                    Total         INTEGER NOT NULL
+                    Total INTEGER NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS OrderItems (
-                    Id        INTEGER PRIMARY KEY AUTOINCREMENT,
-                    OrderId   INTEGER NOT NULL REFERENCES Orders(Id),
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    OrderId INTEGER NOT NULL REFERENCES Orders(Id),
                     JewelryId INTEGER NOT NULL REFERENCES Jewelry(Id),
-                    Quantity  INTEGER NOT NULL,
-                    Price     INTEGER NOT NULL
+                    Quantity INTEGER NOT NULL,
+                    Price INTEGER NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS MissingRequests (
-                    Id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                    Name        TEXT NOT NULL,
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Name TEXT NOT NULL,
                     JewelryType TEXT NOT NULL DEFAULT '',
-                    Material    TEXT NOT NULL DEFAULT '',
-                    Comment     TEXT NOT NULL DEFAULT '',
-                    CreatedAt   TEXT NOT NULL,
+                    Material TEXT NOT NULL DEFAULT '',
+                    Comment TEXT NOT NULL DEFAULT '',
+                    CreatedAt TEXT NOT NULL,
                     IsProcessed INTEGER NOT NULL DEFAULT 0
-                );");
+                );
+
+                CREATE TABLE IF NOT EXISTS Deliveries (
+                    Id INTEGER PRIMARY KEY,
+                    DocNumber TEXT NOT NULL,
+                    DeliveryDate TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS DeliveryItems (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    DeliveryId INTEGER NOT NULL REFERENCES Deliveries(Id),
+                    JewelryId INTEGER NOT NULL REFERENCES Jewelry(Id),
+                    Quantity INTEGER NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS Repairs (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ClientId INTEGER NOT NULL REFERENCES Clients(Id),
+                    JewelryName TEXT NOT NULL,
+                    Problem TEXT NOT NULL,
+                    ReceivedDate TEXT NOT NULL,
+                    Status TEXT NOT NULL,
+                    Cost INTEGER NOT NULL DEFAULT 0
+                );
+            ");
+
+            // Проверяем и обновляем старую таблицу Jewelry.
+            // CREATE TABLE IF NOT EXISTS не добавляет новые столбцы
+            // в таблицу, которая уже существовала раньше.
+            EnsureColumn(
+                connection,
+                "Jewelry",
+                "Fineness",
+                "INTEGER NOT NULL DEFAULT 0"
+            );
 
             SeedBase(connection);
             SeedJewelry(connection);
+            SeedHistory(connection);
+            SeedExtras(connection);
 
             initialized = true;
         }
 
-        // Города, отделение, типы, материалы, клиенты
+        // Добавляет столбец, только если его ещё нет
+        private static void EnsureColumn(
+            SqliteConnection connection,
+            string tableName,
+            string columnName,
+            string columnDefinition)
+        {
+            bool columnExists = false;
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = $"PRAGMA table_info({tableName});";
+
+                using var reader = command.ExecuteReader();
+
+                while (reader.Read())
+                {
+                    if (string.Equals(
+                        reader.GetString(1),
+                        columnName,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        columnExists = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!columnExists)
+            {
+                using var command = connection.CreateCommand();
+
+                command.CommandText =
+                    $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDefinition};";
+
+                command.ExecuteNonQuery();
+            }
+        }
+
+        // ---------------------------------------------------------
+        // Города, отделение, типы, материалы, покупатели
+        // ---------------------------------------------------------
         private static void SeedBase(SqliteConnection connection)
         {
-            using (var check = connection.CreateCommand())
-            {
-                check.CommandText = "SELECT COUNT(*) FROM Cities";
-
-                if (Convert.ToInt32(check.ExecuteScalar()) > 0)
-                    return;
-            }
+            if (Count(connection, null, "Cities") > 0)
+                return;
 
             using var tx = connection.BeginTransaction();
 
-            Exec(connection, tx, "INSERT INTO Cities (Id, Name) VALUES (1, 'Харків')");
-            Exec(connection, tx, "INSERT INTO Branches (Id, CityId, Number) VALUES (1, 1, 1)");
+            Exec(connection, tx,
+                "INSERT INTO Cities (Id, Name) VALUES (1, 'Харків')");
 
-            string[] types = { "Сережки", "Каблучки", "Браслети", "Підвіска" };
+            Exec(connection, tx,
+                "INSERT INTO Branches (Id, CityId, Number) VALUES (1, 1, 1)");
+
+            string[] types =
+            {
+                "Сережки", "Каблучки", "Браслети", "Підвіска"
+            };
 
             for (int i = 0; i < types.Length; i++)
             {
                 Exec(connection, tx,
                     "INSERT INTO JewelryTypes (Id, Name) VALUES (@id, @name)",
-                    ("@id", i + 1), ("@name", types[i]));
+                    ("@id", i + 1),
+                    ("@name", types[i]));
             }
 
-            string[] materials = { "Золото", "Срібло", "Платина", "Сплав" };
+            string[] materials =
+            {
+                "Золото", "Срібло", "Платина", "Сплав"
+            };
 
             for (int i = 0; i < materials.Length; i++)
             {
                 Exec(connection, tx,
                     "INSERT INTO Materials (Id, Name) VALUES (@id, @name)",
-                    ("@id", i + 1), ("@name", materials[i]));
+                    ("@id", i + 1),
+                    ("@name", materials[i]));
             }
 
-            // (id, имя, id типа, id материала, количество продаж)
-            var seed = new (int Id, string Name, int Type, int Material, int Sales)[]
+            var seed = new (int Id, string Name, int Type, int Material, int Sales, int Days)[]
             {
-                (1001, "Олена Коваль",     2, 1, 3),
-                (1002, "Андрій Мельник",   3, 2, 2),
-                (1003, "Марія Шевченко",   1, 1, 5),
-                (1004, "Іван Бондар",      4, 3, 1),
-                (1005, "Софія Ткаченко",   2, 3, 4),
-                (1006, "Дмитро Кравець",   3, 4, 6),
-                (1007, "Анна Мороз",       1, 2, 2),
-                (1008, "Віктор Лисенко",   4, 1, 3),
-                (1009, "Катерина Руденко", 2, 2, 4),
-                (1010, "Максим Гончар",    1, 4, 1)
+                (1001, "Олена Коваль",     2, 1, 3, 110),
+                (1002, "Андрій Мельник",   3, 2, 2, 95),
+                (1003, "Марія Шевченко",   1, 1, 5, 70),
+                (1004, "Іван Бондар",      4, 3, 1, 40),
+                (1005, "Софія Ткаченко",   2, 3, 4, 28),
+                (1006, "Дмитро Кравець",   3, 4, 6, 17),
+                (1007, "Анна Мороз",       1, 2, 2, 10),
+                (1008, "Віктор Лисенко",   4, 1, 3, 5),
+                (1009, "Катерина Руденко", 2, 2, 4, 2),
+                (1010, "Максим Гончар",    1, 4, 1, 0)
             };
 
-            var date = DateTime.Today;
+            var today = DateTime.Today;
 
             foreach (var c in seed)
             {
-                Exec(connection, tx,
-                    "INSERT INTO Clients (Id, FullName, BranchId) VALUES (@id, @name, 1)",
-                    ("@id", c.Id), ("@name", c.Name));
+                Exec(connection, tx, @"
+                    INSERT INTO Clients
+                        (Id, FullName, BranchId, CreatedAt)
+                    VALUES
+                        (@id, @name, 1, @created)",
+                    ("@id", c.Id),
+                    ("@name", c.Name),
+                    ("@created", today.AddDays(-c.Days).ToString("yyyy-MM-dd")));
 
                 for (int n = 0; n < c.Sales; n++)
                 {
                     Exec(connection, tx, @"
                         INSERT INTO Sales
                             (ClientId, JewelryTypeId, MaterialId, SaleDate, Price)
-                        VALUES (@client, @type, @material, @date, @price)",
+                        VALUES
+                            (@client, @type, @material, @date, @price)",
                         ("@client", c.Id),
                         ("@type", c.Type),
                         ("@material", c.Material),
-                        ("@date", date.AddDays(-(n * 7 + c.Id % 13)).ToString("yyyy-MM-dd")),
+                        ("@date", today.AddDays(-(n * 7 + c.Id % 13)).ToString("yyyy-MM-dd")),
                         ("@price", 2500 + c.Type * 1500 + c.Material * 800));
                 }
             }
@@ -189,56 +282,64 @@ namespace JewelryStore
             tx.Commit();
         }
 
-        // Каталог украшений (демо-данные)
+        // ---------------------------------------------------------
+        // Каталог украшений
+        // ---------------------------------------------------------
         private static void SeedJewelry(SqliteConnection connection)
         {
-            using (var check = connection.CreateCommand())
-            {
-                check.CommandText = "SELECT COUNT(*) FROM Jewelry";
+            if (Count(connection, null, "Jewelry") > 0)
+                return;
 
-                if (Convert.ToInt32(check.ExecuteScalar()) > 0)
-                    return;
-            }
-
-            // типы: 1 Сережки, 2 Каблучки, 3 Браслети, 4 Підвіска
-            // материалы: 1 Золото, 2 Срібло, 3 Платина, 4 Сплав
             var items = new (string Name, string Article, int Type, int Material,
-                             double Weight, string Stone, int Price, int Stock, string Description)[]
+                int Fineness, double Weight, string Stone, int Price,
+                int Stock, string Description)[]
             {
-                ("Каблучка «Аврора»", "J-001", 2, 1, 3.2, "Діамант 0,25 ct", 18500, 4,
+                ("Каблучка «Аврора»", "J-001", 2, 1, 585, 3.2,
+                    "Діамант 0,25 ct", 18500, 4,
                     "Витончена каблучка із золота з центральним діамантом у класичній закрепці. Ідеальний вибір для заручин."),
 
-                ("Сережки «Перлина»", "J-002", 1, 1, 4.1, "Перли Akoya", 12400, 6,
+                ("Сережки «Перлина»", "J-002", 1, 1, 585, 4.1,
+                    "Перли Akoya", 12400, 6,
                     "Сережки-пусети з натуральними перлами Akoya діаметром 7 мм. Поєднують класику та легкість на кожен день."),
 
-                ("Браслет «Мілан»", "J-003", 3, 2, 12.5, "", 3200, 8,
+                ("Браслет «Мілан»", "J-003", 3, 2, 925, 12.5,
+                    "", 3200, 8,
                     "Срібний браслет плетіння «бісмарк» з надійним замком-карабіном та родієвим покриттям."),
 
-                ("Підвіска «Серце»", "J-004", 4, 1, 2.4, "Фіаніт", 7600, 0,
+                ("Підвіска «Серце»", "J-004", 4, 1, 585, 2.4,
+                    "Фіаніт", 7600, 0,
                     "Підвіска у формі серця із золота, оздоблена фіанітом. Гарний подарунок до особливої дати."),
 
-                ("Каблучка «Північна зірка»", "J-005", 2, 3, 5.0, "Сапфір 0,6 ct", 41000, 2,
+                ("Каблучка «Північна зірка»", "J-005", 2, 3, 950, 5.0,
+                    "Сапфір 0,6 ct", 41000, 2,
                     "Каблучка з платини з насиченим синім сапфіром у центрі. Рідкісне поєднання благородного металу та каменю."),
 
-                ("Сережки «Краплі роси»", "J-006", 1, 2, 3.0, "Кубічний цирконій", 2100, 10,
+                ("Сережки «Краплі роси»", "J-006", 1, 2, 925, 3.0,
+                    "Кубічний цирконій", 2100, 10,
                     "Легкі срібні сережки-краплі з кубічним цирконієм, що переливається, як роса на світанку."),
 
-                ("Браслет «Ліра»", "J-007", 3, 1, 9.8, "", 36800, 0,
+                ("Браслет «Ліра»", "J-007", 3, 1, 585, 9.8,
+                    "", 36800, 0,
                     "Масивний золотий браслет з фактурним плетінням. Підкреслює образ і в діловому, і у вечірньому стилі."),
 
-                ("Підвіска «Місяць»", "J-008", 4, 2, 3.6, "Фіаніт", 1850, 7,
+                ("Підвіска «Місяць»", "J-008", 4, 2, 925, 3.6,
+                    "Фіаніт", 1850, 7,
                     "Мінімалістична підвіска-півмісяць зі срібла з фіанітом. Легко поєднується з будь-яким образом."),
 
-                ("Каблучка «Класика»", "J-009", 2, 4, 4.2, "", 950, 15,
+                ("Каблучка «Класика»", "J-009", 2, 4, 0, 4.2,
+                    "", 950, 15,
                     "Гладка обручка з ювелірного сплаву із золотим покриттям. Бюджетний варіант на щодень."),
 
-                ("Сережки «Королівські»", "J-010", 1, 3, 6.0, "Діаманти 0,4 ct", 58000, 1,
+                ("Сережки «Королівські»", "J-010", 1, 3, 950, 6.0,
+                    "Діаманти 0,4 ct", 58000, 1,
                     "Платинові сережки з двома діамантами огранки «круг». Ексклюзивна модель, в наявності одна пара."),
 
-                ("Браслет «Ніч»", "J-011", 3, 4, 14.0, "Оніксові вставки", 1400, 9,
+                ("Браслет «Ніч»", "J-011", 3, 4, 0, 14.0,
+                    "Оніксові вставки", 1400, 9,
                     "Стильний браслет з оніксовими вставками та чорним родіюванням."),
 
-                ("Підвіска «Крапля»", "J-012", 4, 3, 3.1, "Смарагд 0,3 ct", 47500, 3,
+                ("Підвіска «Крапля»", "J-012", 4, 3, 950, 3.1,
+                    "Смарагд 0,3 ct", 47500, 3,
                     "Платинова підвіска з гранованим смарагдом у формі краплі.")
             };
 
@@ -250,25 +351,239 @@ namespace JewelryStore
             {
                 Exec(connection, tx, @"
                     INSERT INTO Jewelry
-                        (Id, Name, Article, JewelryTypeId, MaterialId, Weight,
-                         Stone, Description, Price, Stock, ImageFile)
+                        (Id, Name, Article, JewelryTypeId, MaterialId,
+                         Fineness, Weight, Stone, Description, Price, Stock, ImageFile)
                     VALUES
-                        (@id, @name, @article, @type, @material, @weight,
-                         @stone, @description, @price, @stock, @image)",
+                        (@id, @name, @article, @type, @material,
+                         @fineness, @weight, @stone, @description, @price, @stock, @image)",
                     ("@id", id++),
                     ("@name", j.Name),
                     ("@article", j.Article),
                     ("@type", j.Type),
                     ("@material", j.Material),
+                    ("@fineness", j.Fineness),
                     ("@weight", j.Weight),
                     ("@stone", j.Stone),
                     ("@description", j.Description),
                     ("@price", j.Price),
                     ("@stock", j.Stock),
-                    ("@image", j.Article + ".jpg"));   // файл фото = артикул.jpg
+                    ("@image", j.Article + ".jpg"));
             }
 
             tx.Commit();
+        }
+
+        // ---------------------------------------------------------
+        // История продаж за 100 дней
+        // ---------------------------------------------------------
+        private static void SeedHistory(SqliteConnection connection)
+        {
+            if (Count(connection, null, "Orders") > 0)
+                return;
+
+            var prices = new Dictionary<int, int>();
+
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = "SELECT Id, Price FROM Jewelry";
+
+                using var reader = cmd.ExecuteReader();
+
+                while (reader.Read())
+                    prices[reader.GetInt32(0)] = reader.GetInt32(1);
+            }
+
+            if (prices.Count == 0)
+                return;
+
+            var rnd = new Random(7);
+            var today = DateTime.Today;
+            var ids = prices.Keys.ToList();
+
+            using var tx = connection.BeginTransaction();
+
+            for (int day = 99; day >= 0; day--)
+            {
+                int orders = day == 0 ? 4 : rnd.Next(0, 4);
+
+                for (int n = 0; n < orders; n++)
+                {
+                    var created = today.AddDays(-day)
+                        .AddHours(10)
+                        .AddMinutes(rnd.Next(0, 570));
+
+                    string method = rnd.Next(2) == 0 ? "Готівка" : "Картка";
+
+                    var lines = ids
+                        .OrderBy(_ => rnd.Next())
+                        .Take(rnd.Next(1, 4))
+                        .Select(id => (
+                            Id: id,
+                            Qty: prices[id] < 5000 ? rnd.Next(1, 3) : 1))
+                        .ToList();
+
+                    int total = lines.Sum(l => l.Qty * prices[l.Id]);
+
+                    long orderId;
+
+                    using (var cmd = connection.CreateCommand())
+                    {
+                        cmd.Transaction = tx;
+                        cmd.CommandText = @"
+                            INSERT INTO Orders
+                                (BranchId, CreatedAt, PaymentMethod, Total)
+                            VALUES
+                                (1, @date, @method, @total);
+                            SELECT last_insert_rowid();";
+
+                        cmd.Parameters.AddWithValue(
+                            "@date", created.ToString("yyyy-MM-dd HH:mm"));
+
+                        cmd.Parameters.AddWithValue("@method", method);
+                        cmd.Parameters.AddWithValue("@total", total);
+
+                        orderId = Convert.ToInt64(cmd.ExecuteScalar());
+                    }
+
+                    foreach (var l in lines)
+                    {
+                        Exec(connection, tx, @"
+                            INSERT INTO OrderItems
+                                (OrderId, JewelryId, Quantity, Price)
+                            VALUES
+                                (@order, @jewelry, @qty, @price)",
+                            ("@order", orderId),
+                            ("@jewelry", l.Id),
+                            ("@qty", l.Qty),
+                            ("@price", prices[l.Id]));
+                    }
+                }
+            }
+
+            tx.Commit();
+        }
+
+        // ---------------------------------------------------------
+        // Поставки, ремонт, заявки менеджеру
+        // ---------------------------------------------------------
+        private static void SeedExtras(SqliteConnection connection)
+        {
+            var today = DateTime.Today;
+
+            using var tx = connection.BeginTransaction();
+
+            if (Count(connection, tx, "Deliveries") == 0)
+            {
+                var deliveries = new (int Days, string Doc,
+                    (int Jewelry, int Qty)[] Lines)[]
+                {
+                    (85, "ПН-0101", new[] { (1, 5), (2, 6), (3, 10) }),
+                    (60, "ПН-0108", new[] { (5, 3), (9, 20), (11, 10) }),
+                    (33, "ПН-0115", new[] { (6, 12), (8, 8), (10, 2) }),
+                    (18, "ПН-0121", new[] { (2, 4), (12, 3), (1, 2) }),
+                    (9, "ПН-0127", new[] { (3, 6), (8, 5) }),
+                    (3, "ПН-0131", new[] { (1, 2), (6, 4), (10, 1) })
+                };
+
+                int deliveryId = 1;
+
+                foreach (var d in deliveries)
+                {
+                    Exec(connection, tx, @"
+                        INSERT INTO Deliveries
+                            (Id, DocNumber, DeliveryDate)
+                        VALUES
+                            (@id, @doc, @date)",
+                        ("@id", deliveryId),
+                        ("@doc", d.Doc),
+                        ("@date", today.AddDays(-d.Days).ToString("yyyy-MM-dd")));
+
+                    foreach (var line in d.Lines)
+                    {
+                        Exec(connection, tx, @"
+                            INSERT INTO DeliveryItems
+                                (DeliveryId, JewelryId, Quantity)
+                            VALUES
+                                (@d, @j, @q)",
+                            ("@d", deliveryId),
+                            ("@j", line.Jewelry),
+                            ("@q", line.Qty));
+                    }
+
+                    deliveryId++;
+                }
+            }
+
+            if (Count(connection, tx, "Repairs") == 0)
+            {
+                var repairs = new (int Client, string Item, string Problem,
+                    int Days, string Status, int Cost)[]
+                {
+                    (1001, "Каблучка «Аврора»", "Зміна розміру", 12, "В роботі", 450),
+                    (1003, "Сережки «Перлина»", "Заміна застібки", 6, "Прийнято", 0),
+                    (1005, "Каблучка «Північна зірка»", "Заміна закрепки каменю", 20, "Готово", 1200),
+                    (1002, "Браслет «Мілан»", "Ремонт замка", 35, "Видано", 300),
+                    (1008, "Підвіска «Серце»", "Полірування та чистка", 1, "Прийнято", 0)
+                };
+
+                foreach (var r in repairs)
+                {
+                    Exec(connection, tx, @"
+                        INSERT INTO Repairs
+                            (ClientId, JewelryName, Problem, ReceivedDate, Status, Cost)
+                        VALUES
+                            (@client, @item, @problem, @date, @status, @cost)",
+                        ("@client", r.Client),
+                        ("@item", r.Item),
+                        ("@problem", r.Problem),
+                        ("@date", today.AddDays(-r.Days).ToString("yyyy-MM-dd")),
+                        ("@status", r.Status),
+                        ("@cost", r.Cost));
+                }
+            }
+
+            if (Count(connection, tx, "MissingRequests") == 0)
+            {
+                Exec(connection, tx, @"
+                    INSERT INTO MissingRequests
+                        (Name, JewelryType, Material, Comment, CreatedAt)
+                    VALUES
+                        (@name, @type, @material, @comment, @date)",
+                    ("@name", "Каблучка із сапфіром, розмір 17"),
+                    ("@type", "Каблучки"),
+                    ("@material", "Платина"),
+                    ("@comment", "Запитувала покупчиня"),
+                    ("@date", today.AddDays(-4).ToString("yyyy-MM-dd") + " 12:10"));
+
+                Exec(connection, tx, @"
+                    INSERT INTO MissingRequests
+                        (Name, JewelryType, Material, Comment, CreatedAt)
+                    VALUES
+                        (@name, @type, @material, @comment, @date)",
+                    ("@name", "Золотий ланцюжок 50 см"),
+                    ("@type", "Підвіска"),
+                    ("@material", "Золото"),
+                    ("@comment", ""),
+                    ("@date", today.AddDays(-1).ToString("yyyy-MM-dd") + " 16:40"));
+            }
+
+            tx.Commit();
+        }
+
+        // ---------------------------------------------------------
+        // Вспомогательные методы
+        // ---------------------------------------------------------
+        private static int Count(
+            SqliteConnection connection,
+            SqliteTransaction? tx,
+            string table)
+        {
+            using var command = connection.CreateCommand();
+
+            command.Transaction = tx;
+            command.CommandText = $"SELECT COUNT(*) FROM {table}";
+
+            return Convert.ToInt32(command.ExecuteScalar());
         }
 
         private static void Exec(

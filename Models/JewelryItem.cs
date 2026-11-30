@@ -7,6 +7,7 @@
         public string Article { get; }
         public string TypeName { get; }
         public string MaterialName { get; }
+        public int Fineness { get; }                 // проба: 585, 925, 950 (0 = без пробы)
         public double Weight { get; }
         public string Stone { get; }
         public string Description { get; }
@@ -16,11 +17,15 @@
 
         public bool InStock => Stock > 0;
 
+        // "Золото 585" / "Срібло 925" / "Сплав"
+        public string MetalText => Fineness > 0 ? $"{MaterialName} {Fineness}" : MaterialName;
+
         public JewelryItem(
             int id, string name, string article,
             string typeName, string materialName,
             double weight, string stone, string description,
-            int price, int stock, string imageFile)
+            int price, int stock, string imageFile,
+            int fineness = 0)
         {
             Id = id;
             Name = name;
@@ -33,6 +38,7 @@
             Price = price;
             Stock = stock;
             ImageFile = imageFile;
+            Fineness = fineness;
         }
     }
 
