@@ -1,4 +1,5 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
 
@@ -9,11 +10,15 @@ namespace JewelryStore
     {
         private static readonly Dictionary<Type, Form> forms = new();
 
-        // Вызывается из BaseShellForm: запоминает окно и закрывает приложение вместе с ним
         public static void Register(Form form)
         {
             forms[form.GetType()] = form;
-            form.FormClosed += (s, e) => Application.Exit();
+
+            form.FormClosed += (s, e) =>
+            {
+                forms.Remove(form.GetType());
+                Application.Exit();
+            };
         }
 
         public static void Open<T>(Form current) where T : Form, new()
@@ -21,25 +26,51 @@ namespace JewelryStore
             if (current is T)
                 return;
 
-            if (!forms.TryGetValue(typeof(T), out var next) || next.IsDisposed)
-                next = new T();   // конструктор сам зарегистрирует окно
+            try
+            {
+                Type type = typeof(T);
 
-            next.StartPosition = FormStartPosition.Manual;
-            next.Location = current.Location;
-            next.Size = current.Size;
-            next.WindowState = current.WindowState;
+                if (!forms.TryGetValue(type, out Form? next) ||
+                    next == null ||
+                    next.IsDisposed ||
+                    next.Disposing)
+                {
+                    next = new T();
+                }
 
-            next.Show();
-            current.Hide();
+                next.StartPosition = FormStartPosition.Manual;
+                next.Location = current.Location;
+                next.Size = current.Size;
+                next.WindowState = current.WindowState;
+
+                if (!next.Visible)
+                    next.Show();
+
+                current.Hide();
+                next.Activate();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Не вдалося відкрити сторінку " + typeof(T).Name +
+                    ":\n\n" + ex.Message +
+                    "\n\nДеталі:\n" + ex,
+                    "Помилка відкриття сторінки",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
-        // Открыть страницу "Звіти" сразу на нужном отчёте
+        // Открыть страницу отчётов на выбранном отчёте
         public static void OpenReport(Form current, string reportId)
         {
             Open<show_reports>(current);
 
-            if (forms.TryGetValue(typeof(show_reports), out var form) && form is show_reports reports)
+            if (forms.TryGetValue(typeof(show_reports), out Form? form) &&
+                form is show_reports reports)
+            {
                 reports.SelectReport(reportId);
+            }
         }
     }
 }

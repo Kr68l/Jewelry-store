@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -117,14 +116,19 @@ namespace JewelryStore
                 CREATE TABLE IF NOT EXISTS Deliveries (
                     Id INTEGER PRIMARY KEY,
                     DocNumber TEXT NOT NULL,
-                    DeliveryDate TEXT NOT NULL
+                    DeliveryDate TEXT NOT NULL,
+                    Status TEXT NOT NULL DEFAULT 'Завершена',
+                    ConfirmedAt TEXT,
+                    CompletedAt TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS DeliveryItems (
                     Id INTEGER PRIMARY KEY AUTOINCREMENT,
                     DeliveryId INTEGER NOT NULL REFERENCES Deliveries(Id),
                     JewelryId INTEGER NOT NULL REFERENCES Jewelry(Id),
-                    Quantity INTEGER NOT NULL
+                    Quantity INTEGER NOT NULL,
+                    ReceivedQty INTEGER,
+                    Placed INTEGER NOT NULL DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS Repairs (
@@ -138,26 +142,51 @@ namespace JewelryStore
                 );
             ");
 
-            // Проверяем и обновляем старую таблицу Jewelry.
-            // CREATE TABLE IF NOT EXISTS не добавляет новые столбцы
-            // в таблицу, которая уже существовала раньше.
-            EnsureColumn(
-                connection,
-                "Jewelry",
-                "Fineness",
-                "INTEGER NOT NULL DEFAULT 0"
-            );
+            // CREATE TABLE IF NOT EXISTS не добавляет новые столбцы в таблицу,
+            // которая уже существовала раньше, поэтому добавляем их вручную.
+            EnsureColumn(connection, "Jewelry", "Fineness",
+                "INTEGER NOT NULL DEFAULT 0");
+
+            if (EnsureColumn(connection, "Clients", "CreatedAt",
+                "TEXT NOT NULL DEFAULT '2000-01-01'"))
+            {
+                Exec(connection, null,
+                    "UPDATE Clients SET CreatedAt = date('now', '-' || (Id % 90) || ' days')");
+            }
+
+            bool deliveriesUpgraded = EnsureColumn(connection, "Deliveries", "Status",
+                "TEXT NOT NULL DEFAULT 'Завершена'");
+
+            EnsureColumn(connection, "Deliveries", "ConfirmedAt", "TEXT");
+            EnsureColumn(connection, "Deliveries", "CompletedAt", "TEXT");
+            EnsureColumn(connection, "DeliveryItems", "ReceivedQty", "INTEGER");
+            EnsureColumn(connection, "DeliveryItems", "Placed",
+                "INTEGER NOT NULL DEFAULT 0");
+
+            // Проставляем пробы изделиям, созданным до появления этой колонки
+            FixFineness(connection);
 
             SeedBase(connection);
             SeedJewelry(connection);
             SeedHistory(connection);
             SeedExtras(connection);
 
+            if (deliveriesUpgraded)
+            {
+                // База создана старой версией: прежние поставки считаем разобранными
+                // и добавляем новую демо-поставку на сегодня
+                Exec(connection, null, "UPDATE DeliveryItems SET Placed = 1");
+
+                using var tx = connection.BeginTransaction();
+                InsertDemoDelivery(connection, tx);
+                tx.Commit();
+            }
+
             initialized = true;
         }
 
-        // Добавляет столбец, только если его ещё нет
-        private static void EnsureColumn(
+        // Добавляет столбец, только если его ещё нет. Возвращает true, если столбец добавлен.
+        private static bool EnsureColumn(
             SqliteConnection connection,
             string tableName,
             string columnName,
@@ -184,15 +213,31 @@ namespace JewelryStore
                 }
             }
 
-            if (!columnExists)
-            {
-                using var command = connection.CreateCommand();
+            if (columnExists)
+                return false;
 
-                command.CommandText =
-                    $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDefinition};";
+            using var alter = connection.CreateCommand();
 
-                command.ExecuteNonQuery();
-            }
+            alter.CommandText =
+                $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDefinition};";
+
+            alter.ExecuteNonQuery();
+
+            return true;
+        }
+
+        // Пробы демо-изделий (обновляет только те, где проба ещё 0)
+        private static void FixFineness(SqliteConnection connection)
+        {
+            Exec(connection, null, @"
+                UPDATE Jewelry SET Fineness = 585
+                    WHERE Fineness = 0 AND Article IN ('J-001', 'J-002', 'J-004', 'J-007');
+
+                UPDATE Jewelry SET Fineness = 925
+                    WHERE Fineness = 0 AND Article IN ('J-003', 'J-006', 'J-008');
+
+                UPDATE Jewelry SET Fineness = 950
+                    WHERE Fineness = 0 AND Article IN ('J-005', 'J-010', 'J-012');");
         }
 
         // ---------------------------------------------------------
@@ -474,6 +519,7 @@ namespace JewelryStore
 
             if (Count(connection, tx, "Deliveries") == 0)
             {
+                // Прошлые поставки: уже разобраны (статус «Завершена»)
                 var deliveries = new (int Days, string Doc,
                     (int Jewelry, int Qty)[] Lines)[]
                 {
@@ -489,22 +535,25 @@ namespace JewelryStore
 
                 foreach (var d in deliveries)
                 {
+                    string date = today.AddDays(-d.Days).ToString("yyyy-MM-dd");
+
                     Exec(connection, tx, @"
                         INSERT INTO Deliveries
-                            (Id, DocNumber, DeliveryDate)
+                            (Id, DocNumber, DeliveryDate, Status, CompletedAt)
                         VALUES
-                            (@id, @doc, @date)",
+                            (@id, @doc, @date, 'Завершена', @completed)",
                         ("@id", deliveryId),
                         ("@doc", d.Doc),
-                        ("@date", today.AddDays(-d.Days).ToString("yyyy-MM-dd")));
+                        ("@date", date),
+                        ("@completed", date + " 18:00"));
 
                     foreach (var line in d.Lines)
                     {
                         Exec(connection, tx, @"
                             INSERT INTO DeliveryItems
-                                (DeliveryId, JewelryId, Quantity)
+                                (DeliveryId, JewelryId, Quantity, ReceivedQty, Placed)
                             VALUES
-                                (@d, @j, @q)",
+                                (@d, @j, @q, @q, 1)",
                             ("@d", deliveryId),
                             ("@j", line.Jewelry),
                             ("@q", line.Qty));
@@ -512,6 +561,9 @@ namespace JewelryStore
 
                     deliveryId++;
                 }
+
+                // Новая поставка на сегодня (демо), которую нужно принять
+                InsertDemoDelivery(connection, tx);
             }
 
             if (Count(connection, tx, "Repairs") == 0)
@@ -570,6 +622,30 @@ namespace JewelryStore
             tx.Commit();
         }
 
+        // Демо-поставка на сегодня со статусом «Нова» (добавляется один раз)
+        private static void InsertDemoDelivery(SqliteConnection connection, SqliteTransaction? tx)
+        {
+            if (Count(connection, tx, "Deliveries WHERE DocNumber = 'ПН-0140'") > 0)
+                return;
+
+            long id = InsertAndGetId(connection, tx, @"
+                INSERT INTO Deliveries (DocNumber, DeliveryDate, Status)
+                VALUES (@doc, @date, @status)",
+                ("@doc", "ПН-0140"),
+                ("@date", DateTime.Today.ToString("yyyy-MM-dd")),
+                ("@status", "Нова"));
+
+            foreach (var (jewelryId, qty) in new[] { (4, 3), (7, 2), (12, 2) })
+            {
+                Exec(connection, tx, @"
+                    INSERT INTO DeliveryItems (DeliveryId, JewelryId, Quantity)
+                    VALUES (@d, @j, @q)",
+                    ("@d", id),
+                    ("@j", jewelryId),
+                    ("@q", qty));
+            }
+        }
+
         // ---------------------------------------------------------
         // Вспомогательные методы
         // ---------------------------------------------------------
@@ -584,6 +660,23 @@ namespace JewelryStore
             command.CommandText = $"SELECT COUNT(*) FROM {table}";
 
             return Convert.ToInt32(command.ExecuteScalar());
+        }
+
+        private static long InsertAndGetId(
+            SqliteConnection connection,
+            SqliteTransaction? tx,
+            string sql,
+            params (string Name, object Value)[] parameters)
+        {
+            using var command = connection.CreateCommand();
+
+            command.Transaction = tx;
+            command.CommandText = sql + "; SELECT last_insert_rowid();";
+
+            foreach (var (name, value) in parameters)
+                command.Parameters.AddWithValue(name, value);
+
+            return Convert.ToInt64(command.ExecuteScalar());
         }
 
         private static void Exec(

@@ -8,7 +8,7 @@ using QuestPDF.Infrastructure;
 
 namespace JewelryStore
 {
-    public static class ReportPdf
+    public static class ReceiptPdf
     {
         public static void Create(string path, ReportData data)
         {

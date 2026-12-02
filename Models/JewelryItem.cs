@@ -18,8 +18,7 @@
         public bool InStock => Stock > 0;
 
         // "Золото 585" / "Срібло 925" / "Сплав"
-        public string MetalText => Fineness > 0 ? $"{MaterialName} {Fineness}" : MaterialName;
-
+        public string MetalText => Fineness > 0 ? $"{MaterialName}, {Fineness}" : MaterialName;
         public JewelryItem(
             int id, string name, string article,
             string typeName, string materialName,

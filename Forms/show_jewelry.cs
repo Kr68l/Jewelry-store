@@ -398,7 +398,8 @@ namespace JewelryStore
                     i.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     i.Article.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     i.TypeName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                    i.MaterialName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+
+                    i.MetalText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     i.Stone.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     i.Description.Contains(query, StringComparison.OrdinalIgnoreCase))
                     .ToList();
@@ -484,7 +485,7 @@ namespace JewelryStore
 
             card.Controls.Add(new Label
             {
-                Text = $"{item.TypeName} · {item.MaterialName} · {item.Article}",
+                Text = $"{item.TypeName} · {item.MetalText} · {item.Article}",
                 Location = new Point(12, 243),
                 Size = new Size(226, 18),
                 AutoEllipsis = true,

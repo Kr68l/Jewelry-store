@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -33,14 +32,6 @@ namespace JewelryStore
                 },
                 BuildSales),
 
-            new ReportDefinition("materials", "Продажі", "Матеріали та проби",
-                "Який метал і яка проба продаються найкраще: кількість, виручка і частка від усіх продажів.",
-                true, 2, new List<ReportFilter>(), BuildMaterials),
-
-            new ReportDefinition("counts", "Продажі", "Кількість продажів",
-                "Кількість чеків і проданих виробів за сьогодні, тиждень, місяць і квартал.",
-                false, 0, new List<ReportFilter>(), BuildSalesCounts),
-
             new ReportDefinition("zreport", "Продажі", "Z-звіт за день",
                 "Підсумок робочого дня для закриття зміни: чеки, готівка, картка, разом.",
                 false, 0, new List<ReportFilter>(), BuildZReport),
@@ -56,7 +47,7 @@ namespace JewelryStore
                 BuildCustomers),
 
             new ReportDefinition("stock", "Склад і поставки", "Наявність товарів",
-                "Скільки і яких виробів зараз у магазині. Можна показати лише відсутні або ті, що закінчуються.",
+                "Скільки і яких виробів зараз у магазині.",
                 false, 0,
                 new List<ReportFilter>
                 {
@@ -70,11 +61,16 @@ namespace JewelryStore
                 BuildStock),
 
             new ReportDefinition("deliveries", "Склад і поставки", "Поставки",
-                "Накладні від генерального менеджера: що і скільки надійшло, щоб викласти на вітрину.",
-                true, 2, new List<ReportFilter>(), BuildDeliveries),
+                "Накладні від генерального менеджера.",
+                true, 2,
+                new List<ReportFilter>
+                {
+                    new ReportFilter("Накладна", DeliveryOptions)
+                },
+                BuildDeliveries),
 
             new ReportDefinition("missing", "Склад і поставки", "Заявки менеджеру",
-                "Заявки про відсутні прикраси, які надіслано генеральному менеджеру.",
+                "Заявки про відсутні прикраси.",
                 true, 4, new List<ReportFilter>(), BuildMissing),
 
             new ReportDefinition("repairs", "Ремонт", "Ремонт виробів",
@@ -87,7 +83,11 @@ namespace JewelryStore
                         "Усі статуси", "Прийнято", "В роботі", "Готово", "Видано"
                     })
                 },
-                BuildRepairs)
+                BuildRepairs),
+
+            new ReportDefinition("worktime", "Робочий час", "Робочий час і зарплата",
+                "Ваші відпрацьовані зміни, години та орієнтовна зарплата.",
+                true, 2, new List<ReportFilter>(), BuildWorkTime)
         };
 
         // =====================================================
@@ -132,7 +132,7 @@ namespace JewelryStore
         }
 
         // =====================================================
-        // СТАТИСТИКА ДЛЯ ГЛАВНОЙ СТРАНИЦЫ
+        // СТАТИСТИКА ГЛАВНОЙ
         // =====================================================
 
         public static (int Catalog, int SoldMonth, int DeliveredWeek, int Clients)
@@ -140,8 +140,7 @@ namespace JewelryStore
         {
             var today = DateTime.Today;
 
-            int catalog = Scalar(
-                "SELECT COUNT(*) FROM Jewelry");
+            int catalog = Scalar("SELECT COUNT(*) FROM Jewelry");
 
             int sold = Scalar(@"
                 SELECT COALESCE(SUM(oi.Quantity), 0)
@@ -152,9 +151,7 @@ namespace JewelryStore
                 ("@to", D(today)));
 
             int delivered = Delivered(today.AddDays(-6), today);
-
-            int clients = Scalar(
-                "SELECT COUNT(*) FROM Clients");
+            int clients = Scalar("SELECT COUNT(*) FROM Clients");
 
             return (catalog, sold, delivered, clients);
         }
@@ -184,7 +181,29 @@ namespace JewelryStore
             new List<string> { "Усі типи" }
                 .Concat(ClientRepository.GetJewelryTypes()).ToList();
 
-        // Безопасное получение значения фильтра
+        // Фильтр накладных
+        private static List<string> DeliveryOptions()
+        {
+            var list = new List<string> { "Усі накладні" };
+
+            var rows = Select(@"
+                SELECT DISTINCT DocNumber
+                FROM Deliveries
+                WHERE DocNumber IS NOT NULL
+                  AND DocNumber <> ''
+                ORDER BY DocNumber DESC");
+
+            foreach (var row in rows)
+            {
+                string number = S(row[0]);
+
+                if (!string.IsNullOrWhiteSpace(number))
+                    list.Add(number);
+            }
+
+            return list;
+        }
+
         private static string FilterValue(ReportQuery q, int index)
         {
             if (q.Values == null || index < 0 || index >= q.Values.Count)
@@ -286,11 +305,8 @@ namespace JewelryStore
 
                 data.Rows.Add(new[]
                 {
-                    S(r[0]),
-                    S(r[1]),
-                    Metal(S(r[2]), I(r[3])),
-                    count.ToString(),
-                    N(sum)
+                    S(r[0]), S(r[1]), Metal(S(r[2]), I(r[3])),
+                    count.ToString(), N(sum)
                 });
             }
 
@@ -300,129 +316,6 @@ namespace JewelryStore
 
             if (receipts > 0)
                 data.Summary.Add(("Середній чек", $"{N(revenue / receipts)} грн"));
-
-            return data;
-        }
-
-        private static ReportData BuildMaterials(ReportQuery q)
-        {
-            var rows = Select($@"
-                SELECT m.Name, j.Fineness,
-                       SUM(oi.Quantity), SUM(oi.Quantity * oi.Price)
-                {SalesFrom}
-                WHERE {PeriodWhere}
-                GROUP BY m.Id, j.Fineness
-                ORDER BY SUM(oi.Quantity * oi.Price) DESC",
-                ("@from", D(q.From)),
-                ("@to", D(q.To)));
-
-            int totalRevenue = rows.Sum(r => I(r[3]));
-            int totalQty = rows.Sum(r => I(r[2]));
-
-            var data = new ReportData
-            {
-                Title = "Матеріали та проби: що продається краще",
-                Subtitle = $"Період: {q.PeriodText}"
-            };
-
-            data.AddColumn("№", 0.5f);
-            data.AddColumn("Метал", 2f);
-            data.AddColumn("Проба", 1f);
-            data.AddColumn("Продано, шт.", 1.3f, true);
-            data.AddColumn("Виручка, грн", 1.5f, true);
-            data.AddColumn("Частка, %", 1f, true);
-
-            int place = 1;
-
-            foreach (var r in rows)
-            {
-                int fineness = I(r[1]);
-                int revenue = I(r[3]);
-
-                double share = totalRevenue > 0
-                    ? revenue * 100.0 / totalRevenue
-                    : 0;
-
-                data.Rows.Add(new[]
-                {
-                    (place++).ToString(),
-                    S(r[0]),
-                    fineness > 0 ? fineness.ToString() : "—",
-                    I(r[2]).ToString(),
-                    N(revenue),
-                    share.ToString("0.0")
-                });
-            }
-
-            if (rows.Count > 0)
-            {
-                var top = rows[0];
-
-                data.Summary.Add(("Лідер продажів",
-                    Metal(S(top[0]), I(top[1])) +
-                    $" ({N(I(top[3]))} грн)"));
-            }
-
-            data.Summary.Add(("Продано виробів", $"{totalQty} шт."));
-            data.Summary.Add(("Загальна виручка", $"{N(totalRevenue)} грн"));
-
-            return data;
-        }
-
-        private static ReportData BuildSalesCounts(ReportQuery q)
-        {
-            var today = DateTime.Today;
-
-            var periods = new (string Name, int Days)[]
-            {
-                ("Сьогодні", 0),
-                ("Тиждень (7 днів)", 6),
-                ("Місяць (30 днів)", 29),
-                ("Квартал (90 днів)", 89)
-            };
-
-            var data = new ReportData
-            {
-                Title = "Кількість продажів",
-                Subtitle = $"Станом на {today:dd.MM.yyyy}"
-            };
-
-            data.AddColumn("Період", 2.2f);
-            data.AddColumn("Чеків", 1f, true);
-            data.AddColumn("Продано виробів", 1.5f, true);
-            data.AddColumn("Виручка, грн", 1.5f, true);
-            data.AddColumn("Середній чек, грн", 1.6f, true);
-
-            foreach (var p in periods)
-            {
-                var result = Select(@"
-                    SELECT COUNT(DISTINCT o.Id),
-                           COALESCE(SUM(oi.Quantity), 0),
-                           COALESCE(SUM(oi.Quantity * oi.Price), 0)
-                    FROM Orders o
-                    LEFT JOIN OrderItems oi ON oi.OrderId = o.Id
-                    WHERE substr(o.CreatedAt, 1, 10) BETWEEN @from AND @to",
-                    ("@from", D(today.AddDays(-p.Days))),
-                    ("@to", D(today)));
-
-                object[] row = result.Count > 0
-                    ? result[0]
-                    : new object[] { 0, 0, 0 };
-
-                int receipts = I(row[0]);
-                int revenue = I(row[2]);
-
-                data.Rows.Add(new[]
-                {
-                    p.Name,
-                    receipts.ToString(),
-                    I(row[1]).ToString(),
-                    N(revenue),
-                    receipts > 0 ? N(revenue / receipts) : "—"
-                });
-            }
-
-            data.Note = "Періоди рахуються від сьогоднішнього дня назад.";
 
             return data;
         }
@@ -447,10 +340,8 @@ namespace JewelryStore
                 ("@d", D(today)));
 
             int total = receipts.Sum(r => I(r[3]));
-            int cash = receipts.Where(r => S(r[2]) == "Готівка")
-                .Sum(r => I(r[3]));
-            int card = receipts.Where(r => S(r[2]) == "Картка")
-                .Sum(r => I(r[3]));
+            int cash = receipts.Where(r => S(r[2]) == "Готівка").Sum(r => I(r[3]));
+            int card = receipts.Where(r => S(r[2]) == "Картка").Sum(r => I(r[3]));
 
             var data = new ReportData
             {
@@ -469,10 +360,7 @@ namespace JewelryStore
             {
                 data.Rows.Add(new[]
                 {
-                    I(r[0]).ToString("D6"),
-                    S(r[1]),
-                    S(r[2]),
-                    N(I(r[3]))
+                    I(r[0]).ToString("D6"), S(r[1]), S(r[2]), N(I(r[3]))
                 });
             }
 
@@ -489,8 +377,49 @@ namespace JewelryStore
         // ПОКУПАТЕЛИ
         // =====================================================
 
+        private static bool schemaChecked;
+
+        private static void EnsureSchema()
+        {
+            if (schemaChecked)
+                return;
+
+            using var connection = Database.OpenConnection();
+
+            bool hasCreatedAt = false;
+
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = "PRAGMA table_info(Clients)";
+
+                using var reader = cmd.ExecuteReader();
+
+                while (reader.Read())
+                {
+                    if (string.Equals(reader.GetString(1), "CreatedAt",
+                        StringComparison.OrdinalIgnoreCase))
+                        hasCreatedAt = true;
+                }
+            }
+
+            if (!hasCreatedAt)
+            {
+                using var alter = connection.CreateCommand();
+
+                alter.CommandText = @"
+                    ALTER TABLE Clients ADD COLUMN CreatedAt TEXT NOT NULL DEFAULT '2000-01-01';
+                    UPDATE Clients SET CreatedAt = date('now', '-' || (Id % 90) || ' days');";
+
+                alter.ExecuteNonQuery();
+            }
+
+            schemaChecked = true;
+        }
+
         private static ReportData BuildCustomers(ReportQuery q)
         {
+            EnsureSchema();
+
             bool onlyNew = FilterIndex(q, 0) == 1;
 
             string from = D(q.From);
@@ -498,18 +427,14 @@ namespace JewelryStore
 
             var rows = Select(@"
                 SELECT c.Id, c.FullName, c.CreatedAt,
-                       (SELECT COUNT(*)
-                        FROM Sales s
-                        WHERE s.ClientId = c.Id)
+                       (SELECT COUNT(*) FROM Sales s WHERE s.ClientId = c.Id)
                 FROM Clients c
                 ORDER BY c.CreatedAt DESC");
 
             var data = new ReportData
             {
                 Title = onlyNew ? "Нові покупці за період" : "Усі покупці",
-                Subtitle =
-                    $"Період для нових покупців: {q.PeriodText} | " +
-                    $"Показано: {FilterValue(q, 0)}"
+                Subtitle = $"Період для нових покупців: {q.PeriodText} | Показано: {FilterValue(q, 0)}"
             };
 
             data.AddColumn("ID", 0.8f);
@@ -536,10 +461,7 @@ namespace JewelryStore
 
                 data.Rows.Add(new[]
                 {
-                    S(r[0]),
-                    S(r[1]),
-                    Dt(created),
-                    I(r[3]).ToString(),
+                    S(r[0]), S(r[1]), Dt(created), I(r[3]).ToString(),
                     isNew ? "Новий" : "—"
                 });
             }
@@ -552,15 +474,12 @@ namespace JewelryStore
         }
 
         // =====================================================
-        // СКЛАД И ПОСТАВКИ
+        // СКЛАД
         // =====================================================
 
         private static ReportData BuildStock(ReportQuery q)
         {
-            string type = FilterIndex(q, 0) > 0
-                ? FilterValue(q, 0)
-                : null;
-
+            string type = FilterIndex(q, 0) > 0 ? FilterValue(q, 0) : null;
             int status = FilterIndex(q, 1);
 
             var rows = Select(@"
@@ -577,16 +496,12 @@ namespace JewelryStore
                        OR (@status = 3 AND j.Stock BETWEEN 1 AND 2)
                   )
                 ORDER BY j.Stock, j.Name",
-                ("@type", type),
-                ("@status", status));
+                ("@type", type), ("@status", status));
 
             var data = new ReportData
             {
                 Title = "Наявність товарів у магазині",
-                Subtitle =
-                    $"Станом на {DateTime.Now:dd.MM.yyyy HH:mm} | " +
-                    $"Тип: {FilterValue(q, 0)} | " +
-                    $"Наявність: {FilterValue(q, 1)}"
+                Subtitle = $"Станом на {DateTime.Now:dd.MM.yyyy HH:mm} | Тип: {FilterValue(q, 0)} | Наявність: {FilterValue(q, 1)}"
             };
 
             data.AddColumn("Артикул", 1f);
@@ -598,9 +513,7 @@ namespace JewelryStore
             data.AddColumn("К-сть", 0.7f, true);
             data.AddColumn("Вартість, грн", 1.2f, true);
 
-            int units = 0;
-            int value = 0;
-            int missing = 0;
+            int units = 0, value = 0, missing = 0;
 
             foreach (var r in rows)
             {
@@ -615,15 +528,9 @@ namespace JewelryStore
 
                 data.Rows.Add(new[]
                 {
-                    S(r[0]),
-                    S(r[1]),
-                    S(r[2]),
-                    Metal(S(r[3]), I(r[4])),
-                    Convert.ToDouble(r[5], CultureInfo.InvariantCulture)
-                        .ToString("0.0", CultureInfo.InvariantCulture),
-                    N(price),
-                    stock.ToString(),
-                    N(price * stock)
+                    S(r[0]), S(r[1]), S(r[2]), Metal(S(r[3]), I(r[4])),
+                    Convert.ToDouble(r[5], CultureInfo.InvariantCulture).ToString("0.0", CultureInfo.InvariantCulture),
+                    N(price), stock.ToString(), N(price * stock)
                 });
             }
 
@@ -635,24 +542,34 @@ namespace JewelryStore
             return data;
         }
 
+        // =====================================================
+        // ПОСТАВКИ
+        // =====================================================
+
         private static ReportData BuildDeliveries(ReportQuery q)
         {
+            string docNumber = FilterIndex(q, 0) > 0
+                ? FilterValue(q, 0)
+                : null;
+
             var rows = Select(@"
                 SELECT d.DeliveryDate, d.DocNumber,
                        j.Article, j.Name, di.Quantity
                 FROM DeliveryItems di
                 JOIN Deliveries d ON d.Id = di.DeliveryId
                 JOIN Jewelry j ON j.Id = di.JewelryId
-                WHERE d.DeliveryDate BETWEEN @from AND @to
+                WHERE date(d.DeliveryDate) BETWEEN @from AND @to
+                  AND (@docNumber IS NULL OR d.DocNumber = @docNumber)
                 ORDER BY d.DeliveryDate DESC, d.DocNumber, j.Name",
                 ("@from", D(q.From)),
-                ("@to", D(q.To)));
+                ("@to", D(q.To)),
+                ("@docNumber", docNumber));
 
             var data = new ReportData
             {
                 Title = "Поставки (накладні від генерального менеджера)",
-                Subtitle = $"Період: {q.PeriodText}",
-                Note = "Викладіть вироби на вітрину відповідно до накладної та поставте позначку в колонці «Викладено»."
+                Subtitle = $"Період: {q.PeriodText} | Накладна: {FilterValue(q, 0)}",
+                Note = "У звіті відображаються вироби, зазначені в накладних."
             };
 
             data.AddColumn("Дата", 1.2f);
@@ -660,14 +577,14 @@ namespace JewelryStore
             data.AddColumn("Артикул", 1f);
             data.AddColumn("Виріб", 3f);
             data.AddColumn("К-сть", 0.8f, true);
-            data.AddColumn("Викладено", 1.1f);
 
             int quantity = 0;
             var documents = new HashSet<string>();
 
             foreach (var r in rows)
             {
-                quantity += I(r[4]);
+                int count = I(r[4]);
+                quantity += count;
                 documents.Add(S(r[1]));
 
                 data.Rows.Add(new[]
@@ -676,21 +593,24 @@ namespace JewelryStore
                     S(r[1]),
                     S(r[2]),
                     S(r[3]),
-                    I(r[4]).ToString(),
-                    "[   ]"
+                    count.ToString()
                 });
             }
 
             var today = DateTime.Today;
 
             data.Summary.Add(("Накладних за період", documents.Count.ToString()));
-            data.Summary.Add(("Виробів отримано", $"{quantity} шт."));
+            data.Summary.Add(("Виробів у накладних", $"{quantity} шт."));
             data.Summary.Add(("За сьогодні", $"{Delivered(today, today)} шт."));
             data.Summary.Add(("За тиждень", $"{Delivered(today.AddDays(-6), today)} шт."));
             data.Summary.Add(("За місяць", $"{Delivered(today.AddDays(-29), today)} шт."));
 
             return data;
         }
+
+        // =====================================================
+        // ЗАЯВКИ
+        // =====================================================
 
         private static ReportData BuildMissing(ReportQuery q)
         {
@@ -700,8 +620,7 @@ namespace JewelryStore
                 FROM MissingRequests
                 WHERE substr(CreatedAt, 1, 10) BETWEEN @from AND @to
                 ORDER BY CreatedAt DESC",
-                ("@from", D(q.From)),
-                ("@to", D(q.To)));
+                ("@from", D(q.From)), ("@to", D(q.To)));
 
             var data = new ReportData
             {
@@ -719,9 +638,7 @@ namespace JewelryStore
             foreach (var r in rows)
             {
                 string created = S(r[0]);
-                string time = created.Length >= 16
-                    ? created.Substring(11, 5)
-                    : "";
+                string time = created.Length >= 16 ? created.Substring(11, 5) : "";
 
                 data.Rows.Add(new[]
                 {
@@ -735,8 +652,7 @@ namespace JewelryStore
             }
 
             data.Summary.Add(("Заявок за період", rows.Count.ToString()));
-            data.Summary.Add(("Нових (не опрацьовано)",
-                rows.Count(r => I(r[5]) == 0).ToString()));
+            data.Summary.Add(("Нових (не опрацьовано)", rows.Count(r => I(r[5]) == 0).ToString()));
 
             return data;
         }
@@ -747,9 +663,7 @@ namespace JewelryStore
 
         private static ReportData BuildRepairs(ReportQuery q)
         {
-            string status = FilterIndex(q, 0) > 0
-                ? FilterValue(q, 0)
-                : null;
+            string status = FilterIndex(q, 0) > 0 ? FilterValue(q, 0) : null;
 
             var rows = Select(@"
                 SELECT r.Id, r.ReceivedDate, c.FullName,
@@ -766,9 +680,7 @@ namespace JewelryStore
             var data = new ReportData
             {
                 Title = "Ремонт виробів",
-                Subtitle =
-                    $"Період прийому: {q.PeriodText} | " +
-                    $"Статус: {FilterValue(q, 0)}"
+                Subtitle = $"Період прийому: {q.PeriodText} | Статус: {FilterValue(q, 0)}"
             };
 
             data.AddColumn("№", 0.5f);
@@ -787,30 +699,158 @@ namespace JewelryStore
 
                 data.Rows.Add(new[]
                 {
-                    I(r[0]).ToString(),
-                    Dt(S(r[1])),
-                    S(r[2]),
-                    S(r[3]),
-                    S(r[4]),
-                    S(r[5]),
-                    I(r[6]) > 0 ? N(I(r[6])) : "—"
+                    I(r[0]).ToString(), Dt(S(r[1])), S(r[2]), S(r[3]),
+                    S(r[4]), S(r[5]), I(r[6]) > 0 ? N(I(r[6])) : "—"
                 });
             }
 
             data.Summary.Add(("Виробів у звіті", rows.Count.ToString()));
-
             data.Summary.Add(("Очікують або в роботі",
-                rows.Count(r =>
-                    S(r[5]) == "Прийнято" ||
-                    S(r[5]) == "В роботі").ToString()));
-
+                rows.Count(r => S(r[5]) == "Прийнято" || S(r[5]) == "В роботі").ToString()));
             data.Summary.Add(("Готові до видачі",
                 rows.Count(r => S(r[5]) == "Готово").ToString()));
-
             data.Summary.Add(("Вартість ремонту", $"{N(cost)} грн"));
 
             return data;
         }
+
+        // =====================================================
+        // РАБОЧЕЕ ВРЕМЯ
+        // =====================================================
+
+        private const int ShiftRate = 1500;
+        private const int MinShiftMinutes = 60;
+
+        private sealed class WorkDay
+        {
+            public DateTime Date;
+            public DateTime First;
+            public DateTime Last;
+            public TimeSpan Total;
+
+            public bool IsShift => Total.TotalMinutes >= MinShiftMinutes;
+        }
+
+        private static List<WorkDay> LoadWorkDays(DateTime from, DateTime to)
+        {
+            var rows = Select(@"
+                SELECT Id, StartedAt, COALESCE(EndedAt, LastSeen),
+                       (EndedAt IS NULL), (SELECT MAX(Id) FROM WorkShifts)
+                FROM WorkShifts
+                WHERE substr(StartedAt, 1, 10) BETWEEN @from AND @to
+                ORDER BY StartedAt",
+                ("@from", D(from)), ("@to", D(to)));
+
+            var days = new Dictionary<DateTime, WorkDay>();
+
+            foreach (var r in rows)
+            {
+                if (!TryStamp(S(r[1]), out DateTime start) ||
+                    !TryStamp(S(r[2]), out DateTime end))
+                    continue;
+
+                bool running = I(r[3]) == 1 && I(r[0]) == I(r[4]);
+
+                if (running)
+                    end = DateTime.Now;
+
+                if (end < start)
+                    end = start;
+
+                var key = start.Date;
+
+                if (!days.TryGetValue(key, out var day))
+                {
+                    day = new WorkDay
+                    {
+                        Date = key,
+                        First = start,
+                        Last = end,
+                        Total = TimeSpan.Zero
+                    };
+
+                    days[key] = day;
+                }
+
+                day.Total += end - start;
+
+                if (start < day.First) day.First = start;
+                if (end > day.Last) day.Last = end;
+            }
+
+            return days.Values.OrderBy(d => d.Date).ToList();
+        }
+
+        private static (int Shifts, TimeSpan Time, int Pay) WorkTotals(DateTime from, DateTime to)
+        {
+            var days = LoadWorkDays(from, to);
+            int shifts = days.Count(d => d.IsShift);
+            var time = TimeSpan.FromSeconds(days.Sum(d => d.Total.TotalSeconds));
+
+            return (shifts, time, shifts * ShiftRate);
+        }
+
+        private static ReportData BuildWorkTime(ReportQuery q)
+        {
+            var days = LoadWorkDays(q.From, q.To);
+
+            var data = new ReportData
+            {
+                Title = "Робочий час і орієнтовна зарплата",
+                Subtitle = $"Період: {q.PeriodText}",
+                Note = $"Оплата рахується за змінами: {N(ShiftRate)} грн за зміну. " +
+                       $"День вважається зміною, якщо відпрацьовано не менше {MinShiftMinutes} хв."
+            };
+
+            data.AddColumn("Дата", 1.3f);
+            data.AddColumn("Початок", 1f);
+            data.AddColumn("Кінець", 1f);
+            data.AddColumn("Відпрацьовано", 1.5f);
+            data.AddColumn("Зміна", 1.5f);
+            data.AddColumn("Нараховано, грн", 1.4f, true);
+
+            foreach (var day in days.OrderByDescending(d => d.Date))
+            {
+                data.Rows.Add(new[]
+                {
+                    day.Date.ToString("dd.MM.yyyy"),
+                    day.First.ToString("HH:mm"),
+                    day.Last.ToString("HH:mm"),
+                    Hours(day.Total),
+                    day.IsShift ? "Так" : $"Ні (< {MinShiftMinutes} хв)",
+                    day.IsShift ? N(ShiftRate) : "—"
+                });
+            }
+
+            var period = WorkTotals(q.From, q.To);
+
+            data.Summary.Add(("Змін за період", period.Shifts.ToString()));
+            data.Summary.Add(("Відпрацьовано за період", Hours(period.Time)));
+            data.Summary.Add(("Орієнтовна зарплата за період", $"{N(period.Pay)} грн"));
+
+            var today = DateTime.Today;
+
+            data.Summary.Add(("Сьогодні", WorkLine(WorkTotals(today, today))));
+            data.Summary.Add(("Тиждень (7 днів)", WorkLine(WorkTotals(today.AddDays(-6), today))));
+            data.Summary.Add(("Місяць (30 днів)", WorkLine(WorkTotals(today.AddDays(-29), today))));
+            data.Summary.Add(("Квартал (90 днів)", WorkLine(WorkTotals(today.AddDays(-89), today))));
+
+            return data;
+        }
+
+        private static string WorkLine((int Shifts, TimeSpan Time, int Pay) t) =>
+            $"{t.Shifts} зм. • {Hours(t.Time)} • {N(t.Pay)} грн";
+
+        private static string Hours(TimeSpan time) =>
+            $"{(int)time.TotalHours} год {time.Minutes:00} хв";
+
+        private static bool TryStamp(string text, out DateTime value) =>
+            DateTime.TryParseExact(
+                text,
+                "yyyy-MM-dd HH:mm:ss",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out value);
 
         // =====================================================
         // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
@@ -822,12 +862,11 @@ namespace JewelryStore
                 SELECT COALESCE(SUM(di.Quantity), 0)
                 FROM DeliveryItems di
                 JOIN Deliveries d ON d.Id = di.DeliveryId
-                WHERE d.DeliveryDate BETWEEN @from AND @to",
+                WHERE date(d.DeliveryDate) BETWEEN @from AND @to",
                 ("@from", D(from)),
                 ("@to", D(to)));
         }
 
-        // Выполнение SELECT с выводом подробной ошибки SQL
         private static List<object[]> Select(
             string sql,
             params (string Name, object? Value)[] ps)
@@ -840,11 +879,7 @@ namespace JewelryStore
             command.CommandText = sql;
 
             foreach (var (name, value) in ps)
-            {
-                command.Parameters.AddWithValue(
-                    name,
-                    value ?? DBNull.Value);
-            }
+                command.Parameters.AddWithValue(name, value ?? DBNull.Value);
 
             try
             {
@@ -861,20 +896,16 @@ namespace JewelryStore
             {
                 string parameters = string.Join(
                     Environment.NewLine,
-                    ps.Select(p =>
-                        $"{p.Name} = {p.Value ?? "NULL"}"));
+                    ps.Select(p => $"{p.Name} = {p.Value ?? "NULL"}"));
 
                 throw new Exception(
                     "Помилка виконання SQL-запиту." +
-                    Environment.NewLine +
-                    Environment.NewLine +
+                    Environment.NewLine + Environment.NewLine +
                     "Причина: " + ex.Message +
-                    Environment.NewLine +
-                    Environment.NewLine +
+                    Environment.NewLine + Environment.NewLine +
                     "SQL-запит:" +
                     Environment.NewLine + sql +
-                    Environment.NewLine +
-                    Environment.NewLine +
+                    Environment.NewLine + Environment.NewLine +
                     "Параметри:" +
                     Environment.NewLine + parameters,
                     ex);
@@ -889,9 +920,7 @@ namespace JewelryStore
         {
             var rows = Select(sql, ps);
 
-            return rows.Count == 0
-                ? 0
-                : I(rows[0][0]);
+            return rows.Count == 0 ? 0 : I(rows[0][0]);
         }
 
         private static string D(DateTime date) =>
@@ -907,9 +936,7 @@ namespace JewelryStore
             value.ToString("N0");
 
         private static string Metal(string material, int fineness) =>
-            fineness > 0
-                ? $"{material} {fineness}"
-                : material;
+            fineness > 0 ? $"{material}, {fineness}" : material;
 
         private static string Dt(string iso)
         {

@@ -14,7 +14,9 @@ namespace JewelryStore
     public class show_reports : BaseShellForm
     {
         private ReportDefinition current = ReportService.All[0];
-        private ReportData? currentData;
+
+        private ReportData? currentData;   // отчёт целиком
+        private ReportData? shownData;     // то, что на экране (с учётом поиска)
 
         private TableLayoutPanel root = null!;
         private Panel filterPanel = null!;
@@ -31,13 +33,14 @@ namespace JewelryStore
         private readonly List<ComboBox> extraCombos = new();
 
         private bool loadingFilters;
+        private bool suppressSearch;
 
-        // 6 = пункт меню "Звіти"
-        public show_reports() : base(selectedMenuIndex: 6)
+        // 5 = пункт меню "Звіти" (в BaseShellForm: ReportsIndex = 5)
+        public show_reports() : base(selectedMenuIndex: 5)
         {
             Text = "JewelryStore — Звіти";
 
-            searchBox.Visible = false;   // на этой странице верхний поиск не нужен
+            searchBox.PlaceholderText = "Пошук у звіті...";
 
             Database.Initialize();
 
@@ -56,6 +59,15 @@ namespace JewelryStore
         protected override void OnReportMenuClick(int index) =>
             SelectReport(ReportService.All[index].Id);
 
+        // Быстрый поиск из верхней панели
+        protected override void OnSearchChanged()
+        {
+            if (suppressSearch || currentData == null)
+                return;
+
+            ApplySearch();
+        }
+
         // =====================================================
         // ИНТЕРФЕЙС
         // =====================================================
@@ -73,7 +85,7 @@ namespace JewelryStore
 
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));    // заголовок + кнопка PDF
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 100));   // фильтры
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));    // итоги
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));    // итоги
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));    // таблица
 
             contentHost.Controls.Add(root);
@@ -145,7 +157,7 @@ namespace JewelryStore
 
             summaryLabel.Dock = DockStyle.Fill;
             summaryLabel.TextAlign = ContentAlignment.MiddleLeft;
-            summaryLabel.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            summaryLabel.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             summaryLabel.ForeColor = accent;
 
             summaryPanel.Controls.Add(summaryLabel);
@@ -209,6 +221,11 @@ namespace JewelryStore
             var definition = ReportService.All.FirstOrDefault(r => r.Id == id) ?? ReportService.All[0];
 
             current = definition;
+
+            // При смене отчёта очищаем быстрый поиск
+            suppressSearch = true;
+            searchBox.Clear();
+            suppressSearch = false;
 
             HighlightReport(ReportService.All.IndexOf(definition));
 
@@ -385,7 +402,52 @@ namespace JewelryStore
 
             currentData = data;
 
-            ShowData(data);
+            ApplySearch();
+        }
+
+        // Применяет быстрый поиск к текущему отчёту и показывает результат
+        private void ApplySearch()
+        {
+            if (currentData == null)
+                return;
+
+            shownData = FilteredCopy(currentData, searchBox.Text.Trim());
+
+            ShowData(shownData);
+        }
+
+        // Копия отчёта, в которой остались только строки с найденным текстом
+        private static ReportData FilteredCopy(ReportData source, string query)
+        {
+            if (query.Length == 0)
+                return source;
+
+            var copy = new ReportData
+            {
+                Title = source.Title,
+                Subtitle = source.Subtitle + $"   |   Пошук: «{query}»",
+                Note = source.Note,
+                ReceiptStyle = source.ReceiptStyle
+            };
+
+            copy.Columns.AddRange(source.Columns);
+            copy.Weights.AddRange(source.Weights);
+
+            foreach (int index in source.RightAligned)
+                copy.RightAligned.Add(index);
+
+            foreach (var row in source.Rows)
+            {
+                if (row.Any(cell => cell.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                    copy.Rows.Add(row);
+            }
+
+            copy.Summary.Add(("Знайдено рядків", copy.Rows.Count.ToString()));
+
+            foreach (var item in source.Summary)
+                copy.Summary.Add(item);
+
+            return copy;
         }
 
         private void ShowData(ReportData data)
@@ -435,7 +497,8 @@ namespace JewelryStore
 
         private void ExportPdf()
         {
-            if (currentData == null)
+            // В PDF попадає те, що зараз на екрані (з урахуванням пошуку)
+            if (shownData == null)
                 return;
 
             using var dialog = new SaveFileDialog
@@ -452,7 +515,7 @@ namespace JewelryStore
 
             try
             {
-                ReportPdf.Create(dialog.FileName, currentData);
+                ReportPdf.Create(dialog.FileName, shownData);
 
                 Process.Start(new ProcessStartInfo(dialog.FileName)
                 {

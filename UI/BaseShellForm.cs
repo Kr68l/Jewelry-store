@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 using Color = System.Drawing.Color;
@@ -22,14 +23,15 @@ namespace JewelryStore
         // Рабочая область справа — сюда наследники добавляют свои элементы
         protected readonly Panel contentHost = new();
 
-        private const int ReportsIndex = 6;
+        // Номера пунктов в списке MenuItems
+        private const int DeliveriesIndex = 3;
+        private const int ReportsIndex = 5;
 
         private static readonly string[] MenuItems =
         {
             "Головна",
             "Покупці",
             "Ювелірні вироби",
-            "Продажі та замовлення",
             "Постачання",
             "Ремонт виробів",
             "Звіти"
@@ -37,12 +39,21 @@ namespace JewelryStore
 
         private static readonly string[] MenuIcons =
         {
-            "▦", "👤", "◇", "⇄", "♧", "⚒", "▤"
+            "▦", "👤", "◇", "♧", "⚒", "▤"
         };
 
         private readonly int selectedMenuIndex;
         private readonly List<Button> reportButtons = new();
         private FlowLayoutPanel? reportMenu;
+
+        // Красный значок "есть неразобранная поставка" на пункте "Постачання"
+        private Button? deliveryButton;
+        private readonly Label deliveryBadge = new();
+
+        // Счётчик рабочей смены (нижний блок левой панели)
+        private readonly Label shiftLabel = new();
+        private readonly Label todayLabel = new();
+        private readonly System.Windows.Forms.Timer shiftTimer = new() { Interval = 1000 };
 
         // selectedMenuIndex — какой пункт меню подсветить в этом окне
         public BaseShellForm(int selectedMenuIndex = 0)
@@ -55,6 +66,10 @@ namespace JewelryStore
 
             BackColor = background;
             Font = new Font("Segoe UI", 9F);
+
+            // Смена начинается автоматически при запуске программы
+            // (повторные вызовы из других окон ничего не меняют)
+            ShiftTracker.Start();
 
             BuildShell();
 
@@ -84,6 +99,22 @@ namespace JewelryStore
             }
         }
 
+        // Обновить красный значок на пункте "Постачання"
+        protected void RefreshDeliveryBadge()
+        {
+            try
+            {
+                int pending = DeliveryRepository.PendingCount();
+
+                deliveryBadge.Text = pending > 9 ? "9+" : pending.ToString();
+                deliveryBadge.Visible = pending > 0;
+            }
+            catch
+            {
+                deliveryBadge.Visible = false;
+            }
+        }
+
         // Клик по пункту меню
         protected virtual void OnMenuItemClick(int index)
         {
@@ -99,6 +130,10 @@ namespace JewelryStore
 
                 case 2:
                     Navigator.Open<show_jewelry>(this);
+                    break;
+
+                case DeliveriesIndex:
+                    Navigator.Open<show_deliveries>(this);
                     break;
 
                 case ReportsIndex:
@@ -244,12 +279,46 @@ namespace JewelryStore
 
                 navigationList.Controls.Add(button);
 
+                if (i == DeliveriesIndex)
+                    deliveryButton = button;
+
                 // Под пунктом "Звіти" находится список отчётов
                 if (i == ReportsIndex)
                 {
                     reportMenu = BuildReportMenu();
                     navigationList.Controls.Add(reportMenu);
                 }
+            }
+
+            // Красный значок на пункте "Постачання"
+            if (deliveryButton != null)
+            {
+                var dButton = deliveryButton;
+
+                deliveryBadge.AutoSize = false;
+                deliveryBadge.Size = new Size(22, 22);
+                deliveryBadge.BackColor = Color.FromArgb(220, 53, 69);
+                deliveryBadge.ForeColor = Color.White;
+                deliveryBadge.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+                deliveryBadge.TextAlign = ContentAlignment.MiddleCenter;
+                deliveryBadge.Cursor = Cursors.Hand;
+                deliveryBadge.Visible = false;
+
+                using (var path = new GraphicsPath())
+                {
+                    path.AddEllipse(0, 0, 22, 22);
+                    deliveryBadge.Region = new Region(path);
+                }
+
+                deliveryBadge.Click += (s, e) => OnMenuItemClick(DeliveriesIndex);
+
+                dButton.Controls.Add(deliveryBadge);
+
+                dButton.Resize += (s, e) =>
+                    deliveryBadge.Location = new Point(
+                        dButton.Width - 34, (dButton.Height - 22) / 2);
+
+                deliveryBadge.Location = new Point(dButton.Width - 34, (dButton.Height - 22) / 2);
             }
 
             // Кнопки растягиваются по ширине панели (чтобы подписи не обрезались)
@@ -277,20 +346,48 @@ namespace JewelryStore
             navigationList.ClientSizeChanged += (s, e) => FitButtons();
             FitButtons();
 
+            // ----- Нижний блок: счётчик рабочей смены -----
             var sideFooter = CreatePanel(Color.White, 12);
 
             sideFooter.Dock = DockStyle.Fill;
 
             side.Controls.Add(sideFooter, 0, 1);
 
-            sideFooter.Controls.Add(new Label
+            // Нижняя строка: время начала смены и итог за сегодня
+            todayLabel.Dock = DockStyle.Fill;
+            todayLabel.TextAlign = ContentAlignment.TopCenter;
+            todayLabel.ForeColor = Color.Gray;
+            todayLabel.Font = new Font("Segoe UI", 8F);
+
+            // Верхняя строка: идущая смена
+            shiftLabel.Dock = DockStyle.Top;
+            shiftLabel.Height = 34;
+            shiftLabel.TextAlign = ContentAlignment.BottomCenter;
+            shiftLabel.ForeColor = Color.FromArgb(40, 140, 70);
+            shiftLabel.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+
+            sideFooter.Controls.Add(todayLabel);
+            sideFooter.Controls.Add(shiftLabel);
+            todayLabel.BringToFront();
+
+            UpdateShiftLabels();
+
+            // Таймер идёт, только пока окно видно
+            shiftTimer.Tick += (s, e) => UpdateShiftLabels();
+            shiftTimer.Start();
+
+            VisibleChanged += (s, e) =>
             {
-                Text = "Активність робочого дня --- -",
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter,
-                ForeColor = Color.Gray,
-                Font = new Font("Segoe UI", 8F)
-            });
+                shiftTimer.Enabled = Visible;
+
+                if (Visible)
+                {
+                    UpdateShiftLabels();
+                    RefreshDeliveryBadge();
+                }
+            };
+
+            FormClosed += (s, e) => shiftTimer.Stop();
 
             // Рабочая область справа
             contentHost.Dock = DockStyle.Fill;
@@ -298,6 +395,16 @@ namespace JewelryStore
             contentHost.Margin = new Padding(0);
 
             body.Controls.Add(contentHost, 1, 0);
+
+            RefreshDeliveryBadge();
+        }
+
+        private void UpdateShiftLabels()
+        {
+            shiftLabel.Text = "● Зміна: " + ShiftTracker.Format(ShiftTracker.Elapsed);
+
+            todayLabel.Text =
+                $"з {ShiftTracker.StartedAt:HH:mm}  •  сьогодні: {ShiftTracker.FormatShort(ShiftTracker.TodayTotal)}";
         }
 
         // Список отчётов под пунктом "Звіти"
