@@ -12,16 +12,37 @@ namespace JewelryStore
 
         public static void Register(Form form)
         {
-            forms[form.GetType()] = form;
+            Type type = form.GetType();
 
-            form.FormClosed += (s, e) =>
+            if (forms.TryGetValue(type, out Form? oldForm) &&
+                oldForm != null &&
+                !ReferenceEquals(oldForm, form))
             {
-                forms.Remove(form.GetType());
-                Application.Exit();
-            };
+                forms.Remove(type);
+            }
+
+            forms[type] = form;
+
+            form.FormClosed -= OnFormClosed;
+            form.FormClosed += OnFormClosed;
         }
 
-        public static void Open<T>(Form current) where T : Form, new()
+        private static void OnFormClosed(object? sender, FormClosedEventArgs e)
+        {
+            if (sender is Form form)
+            {
+                Type type = form.GetType();
+
+                if (forms.TryGetValue(type, out Form? registered) &&
+                    ReferenceEquals(registered, form))
+                {
+                    forms.Remove(type);
+                }
+            }
+        }
+
+        public static void Open<T>(Form current)
+            where T : Form, new()
         {
             if (current is T)
                 return;
@@ -36,6 +57,7 @@ namespace JewelryStore
                     next.Disposing)
                 {
                     next = new T();
+                    Register(next);
                 }
 
                 next.StartPosition = FormStartPosition.Manual;
@@ -47,7 +69,9 @@ namespace JewelryStore
                     next.Show();
 
                 current.Hide();
+
                 next.Activate();
+                next.BringToFront();
             }
             catch (Exception ex)
             {
