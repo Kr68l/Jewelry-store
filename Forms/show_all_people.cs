@@ -553,6 +553,19 @@ namespace JewelryStore
             card.Controls.Add(title);
             card.Controls.Add(icon);
 
+            // Переход на страницу поиска клиента
+            if (caption == "Знайти людину")
+            {
+                card.Cursor = Cursors.Hand;
+                icon.Cursor = Cursors.Hand;
+                title.Cursor = Cursors.Hand;
+
+                card.Click += (s, e) => Navigator.Open<find_people>(this);
+                icon.Click += (s, e) => Navigator.Open<find_people>(this);
+                title.Click += (s, e) => Navigator.Open<find_people>(this);
+            }
+
+
             return card;
         }
     }

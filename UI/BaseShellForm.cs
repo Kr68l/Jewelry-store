@@ -136,6 +136,10 @@ namespace JewelryStore
                     Navigator.Open<show_deliveries>(this);
                     break;
 
+                case 4:
+                    Navigator.Open<CreateRepairOrderForm>(this);
+                    break;
+
                 case ReportsIndex:
                     // "Звіти" раскрывает / сворачивает список отчётов прямо в левой панели
                     if (reportMenu != null)

@@ -98,6 +98,34 @@ namespace JewelryStore
             return new DemoCustomer { Id = id, FullName = fullName.Trim(), Phone = normalized, Email = email.Trim(), RegisteredAt = now };
         }
 
+        // Update an existing customer without changing their ID or purchase history.
+        public string UpdateCustomerPhone(int clientId, string phone)
+        {
+            if (string.IsNullOrWhiteSpace(phone) ||
+                !phone.All(c => (c >= '0' && c <= '9') || char.IsWhiteSpace(c) || "+()-".Contains(c)))
+                throw new ArgumentException("Перевірте номер телефону.");
+            string normalized = NormalizePhone(phone);
+            if (normalized.Length < 9 || normalized.Length > 15)
+                throw new ArgumentException("Перевірте номер телефону.");
+
+            using var db = Database.OpenConnection();
+            using var tx = db.BeginTransaction();
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT COALESCE(Phone, '') FROM Clients WHERE Id <> @id";
+            cmd.Parameters.AddWithValue("@id", clientId);
+            using (var reader = cmd.ExecuteReader())
+                while (reader.Read())
+                    if (NormalizePhone(reader.GetString(0)) == normalized)
+                        throw new InvalidOperationException("Інший клієнт уже має такий номер телефону.");
+            cmd.CommandText = "UPDATE Clients SET Phone = @phone WHERE Id = @id";
+            cmd.Parameters.AddWithValue("@phone", normalized);
+            if (cmd.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("Клієнта не знайдено.");
+            tx.Commit();
+            return normalized;
+        }
+
         public List<DemoPurchase> GetPurchases(int clientId)
         {
             using var db = Database.OpenConnection();
@@ -126,3 +154,42 @@ namespace JewelryStore
             if (order.Amount <= 0 || decimal.Round(order.Amount, 2) != order.Amount) throw new ArgumentException("Некоректна сума.");
             using var db = Database.OpenConnection();
             using var cmd = db.CreateCommand();
+            cmd.CommandText = @"INSERT INTO Repairs (ClientId, JewelryName, Problem, ReceivedDate, Status, Cost, PurchaseId, PurchaseSource, ItemType, Material, Fineness, WorkType, Notes, EstimatedReadyAt, PaidAt, PaymentStatus, AmountKop)
+                VALUES (@client,@name,@problem,@received,@status,@cost,@purchase,@source,@type,@material,@fineness,@work,@notes,@ready,@paid,@payment,@kop); SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("@client", order.ClientId);
+            cmd.Parameters.AddWithValue("@name", string.IsNullOrWhiteSpace(order.JewelryName) ? order.ItemType : order.JewelryName);
+            cmd.Parameters.AddWithValue("@problem", order.ProblemDescription);
+            cmd.Parameters.AddWithValue("@received", Date(order.ReceivedAt));
+            cmd.Parameters.AddWithValue("@status", order.Status);
+            cmd.Parameters.AddWithValue("@cost", (double)order.Amount);
+            cmd.Parameters.AddWithValue("@purchase", (object?)order.PurchaseId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@source", order.PurchaseSource);
+            cmd.Parameters.AddWithValue("@type", order.ItemType);
+            cmd.Parameters.AddWithValue("@material", order.Material);
+            cmd.Parameters.AddWithValue("@fineness", order.Fineness);
+            cmd.Parameters.AddWithValue("@work", order.WorkType);
+            cmd.Parameters.AddWithValue("@notes", order.Notes);
+            cmd.Parameters.AddWithValue("@ready", Date(order.EstimatedReadyAt));
+            cmd.Parameters.AddWithValue("@paid", Date(order.PaidAt));
+            cmd.Parameters.AddWithValue("@payment", order.PaymentStatus);
+            cmd.Parameters.AddWithValue("@kop", decimal.ToInt64(order.Amount * 100));
+            order.Id = Convert.ToInt32(cmd.ExecuteScalar());
+            order.ClientName = client.FullName; order.ClientPhone = client.Phone;
+            return order;
+        }
+
+        public List<RepairOrderRecord> GetRepairOrders()
+        {
+            using var db = Database.OpenConnection();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = @"SELECT r.Id,r.ClientId,c.FullName,COALESCE(c.Phone,''),r.PurchaseId,r.PurchaseSource,
+                CASE WHEN r.ItemType='' THEN r.JewelryName ELSE r.ItemType END,r.Material,r.Fineness,r.Problem,r.WorkType,r.Notes,
+                r.Cost,r.AmountKop,r.ReceivedDate,r.EstimatedReadyAt,r.PaidAt,r.PaymentStatus,r.Status,r.JewelryName
+                FROM Repairs r JOIN Clients c ON c.Id=r.ClientId ORDER BY r.Id DESC";
+            using var rd = cmd.ExecuteReader();
+            var list = new List<RepairOrderRecord>();
+            while (rd.Read()) list.Add(new RepairOrderRecord { Id = rd.GetInt32(0), ClientId = rd.GetInt32(1), ClientName = rd.GetString(2), ClientPhone = rd.GetString(3), PurchaseId = rd.IsDBNull(4) ? null : rd.GetInt32(4), PurchaseSource = rd.GetString(5), ItemType = rd.GetString(6), Material = rd.GetString(7), Fineness = rd.GetString(8), ProblemDescription = rd.GetString(9), WorkType = rd.GetString(10), Notes = rd.GetString(11), Amount = rd.IsDBNull(13) ? Convert.ToDecimal(rd.GetValue(12)) : rd.GetInt64(13) / 100m, ReceivedAt = ReadDate(rd.GetValue(14)), EstimatedReadyAt = ReadDate(rd.GetValue(15)), PaidAt = ReadDate(rd.GetValue(16)), PaymentStatus = rd.GetString(17), Status = rd.GetString(18), JewelryName = rd.GetString(19) });
+            return list;
+        }
+    }
+}

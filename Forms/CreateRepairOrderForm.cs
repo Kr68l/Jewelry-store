@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
@@ -7,14 +6,10 @@ using System.Windows.Forms;
 
 namespace JewelryStore
 {
-    public class CreateRepairOrderForm : Form
+    public class CreateRepairOrderForm : BaseShellForm
     {
-        private readonly IJewelryRepository repository =
-            JewelryData.Repository;
+        private readonly AdminRepository repository = new();
 
-        private readonly Color background = Color.FromArgb(244, 245, 247);
-        private readonly Color accent = Color.FromArgb(48, 112, 225);
-        private readonly Color textColor = Color.FromArgb(45, 47, 53);
 
         private readonly Label orderLabel = new();
 
@@ -39,6 +34,7 @@ namespace JewelryStore
         private readonly CheckBox paidCheck = new();
 
         private readonly Button addClientButton = new();
+        private readonly Button editPhoneButton = new();
         private readonly Button saveButton = new();
         private readonly Button newButton = new();
         private readonly Button printPickupButton = new();
@@ -52,13 +48,13 @@ namespace JewelryStore
 
         private bool resetting;
 
-        public CreateRepairOrderForm()
+        public CreateRepairOrderForm() : base(selectedMenuIndex: 4)
         {
             Text = "JewelryStore - Оформлення ремонту";
             StartPosition = FormStartPosition.CenterScreen;
 
-            Size = new Size(1120, 850);
-            MinimumSize = new Size(950, 690);
+            Size = new Size(1380, 850);
+            MinimumSize = new Size(1150, 720);
 
             BackColor = background;
             Font = new Font("Segoe UI", 9F);
@@ -66,6 +62,7 @@ namespace JewelryStore
             BuildInterface();
             LoadClients();
             LoadOrders();
+            VisibleChanged += (s, e) => { if (Visible) { if (savedOrder == null) LoadClients(chosenClient?.Id); LoadOrders(); } };
         }
 
         private void BuildInterface()
@@ -88,7 +85,7 @@ namespace JewelryStore
             root.RowStyles.Add(
                 new RowStyle(SizeType.Absolute, 75));
 
-            Controls.Add(root);
+            contentHost.Controls.Add(root);
 
             var header = new Panel
             {
@@ -177,7 +174,7 @@ namespace JewelryStore
             var searchRow = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 2,
+                ColumnCount = 3,
                 RowCount = 1
             };
 
@@ -186,6 +183,7 @@ namespace JewelryStore
 
             searchRow.ColumnStyles.Add(
                 new ColumnStyle(SizeType.Absolute, 170));
+            searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));
 
             card.Controls.Add(searchRow, 0, 1);
 
@@ -205,6 +203,12 @@ namespace JewelryStore
             addClientButton.Margin = new Padding(0, 0, 0, 5);
 
             searchRow.Controls.Add(addClientButton, 1, 0);
+
+            ConfigureButton(editPhoneButton, "Змінити телефон", false);
+            editPhoneButton.Dock = DockStyle.Fill;
+            editPhoneButton.Margin = new Padding(6, 0, 0, 5);
+            editPhoneButton.Click += (s, e) => EditClientPhone();
+            searchRow.Controls.Add(editPhoneButton, 2, 0);
 
             clientList.Dock = DockStyle.Fill;
             clientList.Font = new Font("Segoe UI", 10F);
@@ -459,12 +463,12 @@ namespace JewelryStore
 
             ordersGrid.SelectionChanged += (s, e) =>
             {
-                if (ordersGrid.CurrentRow?.Tag is RepairOrderRecord order)
-                {
+                if (ordersGrid.SelectedRows.Count > 0 && ordersGrid.SelectedRows[0].Tag is RepairOrderRecord order)
                     printOrder = order;
-                    printPickupButton.Enabled = true;
-                    printPaymentButton.Enabled = true;
-                }
+                else
+                    printOrder = savedOrder;
+                printPickupButton.Enabled = printOrder != null && printOrder.EstimatedReadyAt != DateTime.MinValue;
+                printPaymentButton.Enabled = printOrder != null && printOrder.PaymentStatus == "Оплачено" && printOrder.PaidAt != DateTime.MinValue;
             };
         }
 
@@ -512,7 +516,7 @@ namespace JewelryStore
         private void LoadClients(int? selectId = null)
         {
             string query = clientSearch.Text.Trim();
-            string digits = DemoJewelryRepository.NormalizePhone(query);
+            string digits = AdminRepository.NormalizePhone(query);
 
             var clients = repository.GetCustomers()
                 .Where(c =>
@@ -522,7 +526,7 @@ namespace JewelryStore
                         StringComparison.CurrentCultureIgnoreCase) ||
                     c.Id.ToString().Contains(query) ||
                     (digits.Length > 0 &&
-                     DemoJewelryRepository.NormalizePhone(c.Phone)
+                     AdminRepository.NormalizePhone(c.Phone)
                          .Contains(digits)))
                 .ToList();
 
@@ -564,7 +568,8 @@ namespace JewelryStore
             }
 
             chosenClientLabel.Text =
-                $"Обрано: {chosenClient.FullName}, ID {chosenClient.Id}";
+                $"Обрано: {chosenClient.FullName}, ID {chosenClient.Id} | " +
+                (string.IsNullOrWhiteSpace(chosenClient.Phone) ? "Телефон не вказано" : chosenClient.Phone);
 
             purchaseBox.Items.Clear();
             purchaseBox.Items.Add("Інший виріб (ввести вручну)");
@@ -638,6 +643,65 @@ namespace JewelryStore
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
+        }
+
+        private void EditClientPhone()
+        {
+            if (chosenClient == null || savedOrder != null)
+            {
+                ShowWarning("Спочатку оберіть клієнта для редагування телефону.");
+                return;
+            }
+
+            var customer = chosenClient;
+            using var dialog = new Form
+            {
+                Text = "Телефон клієнта",
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                ClientSize = new Size(420, 160),
+                MaximizeBox = false,
+                MinimizeBox = false,
+                Font = new Font("Segoe UI", 10F),
+                BackColor = background
+            };
+            var label = new Label { Text = customer.FullName, Location = new Point(20, 15), Size = new Size(380, 28) };
+            var input = new TextBox { Text = customer.Phone, PlaceholderText = "+380 67 123 45 67", Location = new Point(20, 50), Width = 380 };
+            var save = new Button { Text = "Зберегти", Location = new Point(160, 105), Size = new Size(115, 34) };
+            var cancel = new Button { Text = "Скасувати", Location = new Point(285, 105), Size = new Size(115, 34), DialogResult = DialogResult.Cancel };
+            save.Click += (sender, args) =>
+            {
+                try
+                {
+                    customer.Phone = repository.UpdateCustomerPhone(customer.Id, input.Text);
+                    dialog.DialogResult = DialogResult.OK;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(dialog, ex.Message, "Перевірка даних", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    input.Focus();
+                }
+            };
+            dialog.Controls.AddRange(new Control[] { label, input, save, cancel });
+            dialog.AcceptButton = save;
+            dialog.CancelButton = cancel;
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            int index = clientList.SelectedIndex;
+            resetting = true;
+            try
+            {
+                if (index >= 0)
+                {
+                    clientList.Items[index] = customer;
+                    clientList.SelectedIndex = index;
+                }
+                chosenClient = customer;
+                chosenClientLabel.Text = $"Обрано: {customer.FullName}, ID {customer.Id} | {customer.Phone}";
+            }
+            finally { resetting = false; }
+            LoadOrders();
+            if (printOrder?.ClientId == customer.Id) printOrder.ClientPhone = customer.Phone;
         }
 
         private void SaveOrder()
@@ -728,6 +792,8 @@ namespace JewelryStore
                         ? purchase.Id
                         : null,
 
+                PurchaseSource = (purchaseBox.SelectedItem as DemoPurchase)?.Source ?? "",
+                JewelryName = (purchaseBox.SelectedItem as DemoPurchase)?.JewelryName ?? "",
                 ItemType = itemType,
                 Material = material,
                 Fineness = fineness,
@@ -755,8 +821,8 @@ namespace JewelryStore
                 LockFields(true);
 
                 saveButton.Enabled = false;
-                printPickupButton.Enabled = true;
-                printPaymentButton.Enabled = true;
+                printPickupButton.Enabled = printOrder?.EstimatedReadyAt != DateTime.MinValue && printOrder != null;
+                printPaymentButton.Enabled = printOrder?.PaymentStatus == "Оплачено" && printOrder.PaidAt != DateTime.MinValue;
 
                 LoadOrders();
 
@@ -807,9 +873,17 @@ namespace JewelryStore
             try
             {
                 if (payment)
+                {
+                    if (printOrder.PaymentStatus != "Оплачено" || printOrder.PaidAt == DateTime.MinValue)
+                    { ShowWarning("Оплату не підтверджено."); return; }
                     RepairDocumentPrinter.PrintPayment(printOrder);
+                }
                 else
+                {
+                    if (printOrder.EstimatedReadyAt == DateTime.MinValue)
+                    { ShowWarning("Для старої заявки не вказано дату готовності."); return; }
                     RepairDocumentPrinter.PrintPickup(printOrder);
+                }
             }
             catch (Exception ex)
             {
@@ -825,7 +899,7 @@ namespace JewelryStore
         {
             foreach (Control control in new Control[]
             {
-                clientSearch, clientList, addClientButton,
+                clientSearch, clientList, addClientButton, editPhoneButton,
                 purchaseBox, itemTypeBox, materialBox, finenessBox,
                 workTypeBox, amountBox, problemBox, notesBox,
                 receivedDate, readyDate, agreedCheck, paidCheck
@@ -985,17 +1059,22 @@ namespace JewelryStore
             int row,
             int rows)
         {
+            var wrapper = CreatePanel(Color.White, 12);
+            wrapper.Dock = DockStyle.Fill;
+            wrapper.Margin = new Padding(0, 0, 0, 12);
+
             var card = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
                 RowCount = rows,
                 Padding = new Padding(16),
-                Margin = new Padding(0, 0, 0, 12),
+                Margin = new Padding(0),
                 BackColor = Color.White
             };
 
-            parent.Controls.Add(card, 0, row);
+            wrapper.Controls.Add(card);
+            parent.Controls.Add(wrapper, 0, row);
             return card;
         }
 
