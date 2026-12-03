@@ -1,3 +1,4 @@
+
 using System;
 using System.Windows.Forms;
 
@@ -10,7 +11,9 @@ namespace JewelryStore
         {
             ApplicationConfiguration.Initialize();
 
-            Application.Run(new find_people());
+            Database.Initialize();
+
+            Application.Run(new show_home());
         }
     }
 }
