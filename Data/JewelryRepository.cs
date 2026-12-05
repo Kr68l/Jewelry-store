@@ -128,8 +128,10 @@ namespace JewelryStore
         public static int CreateOrder(
             IEnumerable<CartLine> lines,
             string paymentMethod,
-            int total)
+            int total,
+            int? clientId = null)
         {
+            Database.Initialize();
             using var connection = Database.OpenConnection();
             using var tx = connection.BeginTransaction();
 
@@ -141,9 +143,9 @@ namespace JewelryStore
 
                 cmd.CommandText = @"
                     INSERT INTO Orders
-                        (BranchId, CreatedAt, PaymentMethod, Total)
+                        (BranchId, CreatedAt, PaymentMethod, Total, ClientId)
                     VALUES
-                        (1, @date, @method, @total);
+                        (1, @date, @method, @total, @client);
 
                     SELECT last_insert_rowid();";
 
@@ -153,6 +155,7 @@ namespace JewelryStore
 
                 cmd.Parameters.AddWithValue("@method", paymentMethod);
                 cmd.Parameters.AddWithValue("@total", total);
+                cmd.Parameters.AddWithValue("@client", (object?)clientId ?? DBNull.Value);
 
                 orderId = Convert.ToInt32(cmd.ExecuteScalar());
             }

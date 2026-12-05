@@ -30,17 +30,25 @@ namespace JewelryStore
             using var command = connection.CreateCommand();
 
             command.CommandText = @"
+                WITH Purchases AS (
+                    SELECT ClientId, JewelryTypeId, MaterialId FROM Sales
+                    UNION ALL
+                    SELECT o.ClientId, j.JewelryTypeId, j.MaterialId
+                    FROM Orders o JOIN OrderItems oi ON oi.OrderId = o.Id
+                    JOIN Jewelry j ON j.Id = oi.JewelryId
+                    WHERE o.ClientId IS NOT NULL
+                )
                 SELECT c.Id,
                        c.FullName,
                        ci.Name,
                        CAST(b.Number AS TEXT),
                        GROUP_CONCAT(DISTINCT jt.Name),
                        GROUP_CONCAT(DISTINCT m.Name),
-                       COUNT(s.Id)
+                       COUNT(*)
                 FROM Clients c
                 JOIN Branches     b  ON b.Id  = c.BranchId
                 JOIN Cities       ci ON ci.Id = b.CityId
-                JOIN Sales        s  ON s.ClientId = c.Id
+                JOIN Purchases    s  ON s.ClientId = c.Id
                 JOIN JewelryTypes jt ON jt.Id = s.JewelryTypeId
                 JOIN Materials    m  ON m.Id  = s.MaterialId
                 WHERE ci.Name = @city

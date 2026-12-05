@@ -759,10 +759,16 @@ namespace JewelryStore
             string method = cash ? "Готівка" : "Картка";
 
             int orderId;
+            DemoCustomer? customer = null;
 
             try
             {
-                orderId = JewelryRepository.CreateOrder(cart, method, total);
+                using var buyer = new PaymentCustomerForm(total, method);
+                if (buyer.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                customer = buyer.SelectedCustomer;
+                orderId = JewelryRepository.CreateOrder(cart, method, total, customer?.Id);
             }
             catch (Exception ex)
             {
@@ -779,7 +785,8 @@ namespace JewelryStore
             var lines = cart.ToList();
 
             var answer = MessageBox.Show(
-                $"Оплату проведено. Чек № {orderId:D6}.\n\nЗберегти чек у PDF?",
+                $"Оплату проведено. Чек № {orderId:D6}.\n" +
+                $"Покупець: {customer?.FullName ?? "Разовий покупець"}\n\nЗберегти чек у PDF?",
                 "JewelryStore",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Information);

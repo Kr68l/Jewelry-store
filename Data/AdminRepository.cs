@@ -24,9 +24,6 @@ namespace JewelryStore
             Database.Initialize();
             using var db = Database.OpenConnection();
             using var tx = db.BeginTransaction();
-            AddColumn(db, tx, "Clients", "Phone", "TEXT NOT NULL DEFAULT ''");
-            AddColumn(db, tx, "Clients", "Email", "TEXT NOT NULL DEFAULT ''");
-            AddColumn(db, tx, "Orders", "ClientId", "INTEGER REFERENCES Clients(Id)");
             AddColumn(db, tx, "Repairs", "PurchaseId", "INTEGER");
             AddColumn(db, tx, "Repairs", "PurchaseSource", "TEXT NOT NULL DEFAULT ''");
             AddColumn(db, tx, "Repairs", "ItemType", "TEXT NOT NULL DEFAULT ''");

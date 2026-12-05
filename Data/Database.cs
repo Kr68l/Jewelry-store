@@ -154,6 +154,11 @@ namespace JewelryStore
                     "UPDATE Clients SET CreatedAt = date('now', '-' || (Id % 90) || ' days')");
             }
 
+            // Shared customer data and optional link for anonymous or registered sales.
+            EnsureColumn(connection, "Clients", "Phone", "TEXT NOT NULL DEFAULT ''");
+            EnsureColumn(connection, "Clients", "Email", "TEXT NOT NULL DEFAULT ''");
+            EnsureColumn(connection, "Orders", "ClientId", "INTEGER REFERENCES Clients(Id)");
+
             bool deliveriesUpgraded = EnsureColumn(connection, "Deliveries", "Status",
                 "TEXT NOT NULL DEFAULT 'Завершена'");
 
