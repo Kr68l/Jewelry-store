@@ -55,6 +55,8 @@ namespace JewelryStore.Forms.Auth
                 return;
             }
 
+            ShiftTracker.Start();   // безопасно вызывать один раз за запуск, для любой роли
+
             Form? homeForm = user.Role switch
             {
                 UserRole.Admin => new show_home(),
