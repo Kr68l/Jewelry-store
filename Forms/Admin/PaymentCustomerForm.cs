@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace JewelryStore
+namespace JewelryStore.Forms.Admin
 {
     // One checkout only: cancelling never creates an order.
     public sealed class PaymentCustomerForm : Form

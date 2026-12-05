@@ -1,7 +1,7 @@
 ﻿using System.Drawing;
 using System.Windows.Forms;
 
-namespace JewelryStore
+namespace JewelryStore.Forms.Admin
 {
     // Детальная карточка украшения. DialogResult.Yes = нажата главная кнопка
     // ("Додати до кошика" или "Повідомити менеджеру", если товара нет).

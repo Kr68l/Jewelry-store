@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using Color = System.Drawing.Color;
 using Size = System.Drawing.Size;
 
-namespace JewelryStore
+namespace JewelryStore.Forms.Admin
 {
     // Главная страница
     public class show_home : BaseShellForm

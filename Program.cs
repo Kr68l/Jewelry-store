@@ -1,6 +1,8 @@
-
 using System;
 using System.Windows.Forms;
+using JewelryStore.Data;
+using JewelryStore.Forms.Admin;
+using JewelryStore.Forms.Auth;
 
 namespace JewelryStore
 {
@@ -12,8 +14,9 @@ namespace JewelryStore
             ApplicationConfiguration.Initialize();
 
             Database.Initialize();
+            UserRepository.EnsureSeedUsers();
 
-            Application.Run(new show_home());
+            Application.Run(new LoginForm());
         }
     }
 }

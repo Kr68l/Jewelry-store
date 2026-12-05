@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using Color = System.Drawing.Color;
 using Size = System.Drawing.Size;
 
-namespace JewelryStore
+namespace JewelryStore.Forms.Admin
 {
     // Страница "Звіти": список отчётов в левом меню, фильтры, таблица, выгрузка в PDF
     public class show_reports : BaseShellForm

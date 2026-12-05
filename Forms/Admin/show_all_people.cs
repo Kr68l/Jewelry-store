@@ -10,7 +10,7 @@ using QuestPDF.Infrastructure;
 using Color = System.Drawing.Color;
 using Size = System.Drawing.Size;
 
-namespace JewelryStore
+namespace JewelryStore.Forms.Admin
 {
     public class show_all_people : BaseShellForm
     {

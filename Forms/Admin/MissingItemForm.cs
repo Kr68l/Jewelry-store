@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace JewelryStore
+namespace JewelryStore.Forms.Admin
 {
     // Формуляр "повідомити генеральному менеджеру про відсутність прикраси"
     public class MissingItemForm : Form

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace JewelryStore
+namespace JewelryStore.Forms.Admin
 {
     // Добавление накладной (имитирует бумагу от генерального менеджера)
     public class DeliveryAddForm : Form
