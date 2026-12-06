@@ -6,6 +6,7 @@ namespace JewelryStore.Forms.Master
 {
     public class MasterBaseForm : Form
     {
+        private static bool exiting;
         protected Panel ContentPanel { get; }
         private readonly FlowLayoutPanel _menuPanel;
         private readonly TextBox _searchBox;
@@ -39,7 +40,7 @@ namespace JewelryStore.Forms.Master
 
             _searchBox = new TextBox
             {
-                PlaceholderText = "Пошук за назвою, артикулом, статусом...",
+                PlaceholderText = "Пошук за назвою, № заявки, статусом...",
                 Location = new Point(300, 20),
                 Width = 400
             };
@@ -76,10 +77,11 @@ namespace JewelryStore.Forms.Master
                 Padding = new Padding(0, 10, 0, 0)
             };
 
-            AddMenuButton("Головна", activeMenuItem, () => OpenForm(new MasterHomeForm()));
-            AddMenuButton("Віддати прикрасу", activeMenuItem, () => OpenForm(new GiveItemForm()));
-            AddMenuButton("Статус прикраси", activeMenuItem, () => OpenForm(new ItemStatusForm()));
-            AddMenuButton("Звіти", activeMenuItem, () => OpenForm(new MasterReportsForm()));
+            AddMenuButton("Головна", activeMenuItem, () => Navigator.Open<MasterHomeForm>(this));
+            AddMenuButton("Оцінка виробу", activeMenuItem, () => Navigator.Open<RepairEstimateForm>(this));
+            AddMenuButton("Готові прикраси", activeMenuItem, () => Navigator.Open<GiveItemForm>(this));
+            AddMenuButton("Статус прикраси", activeMenuItem, () => Navigator.Open<ItemStatusForm>(this));
+            AddMenuButton("Звіти", activeMenuItem, () => Navigator.Open<MasterReportsForm>(this));
 
             // --- Виджет зміни (внизу лівої панелі, як у адміна) ---
             var shiftPanel = new Panel { Dock = DockStyle.Bottom, Height = 60, Padding = new Padding(12, 8, 8, 8) };
@@ -128,7 +130,9 @@ namespace JewelryStore.Forms.Master
             _shiftRefreshTimer.Start();
             RefreshShiftWidget();
 
-            FormClosed += (s, e) => _shiftRefreshTimer.Stop();
+            Navigator.Register(this);
+            VisibleChanged += (s, e) => { if (Visible) _shiftRefreshTimer.Start(); else _shiftRefreshTimer.Stop(); };
+            FormClosed += (s, e) => { _shiftRefreshTimer.Dispose(); if (!exiting) { exiting = true; Application.Exit(); } };
         }
 
         private void RefreshShiftWidget()
@@ -157,17 +161,5 @@ namespace JewelryStore.Forms.Master
             _menuPanel.Controls.Add(button);
         }
 
-        private void OpenForm(Form form)
-        {
-            if (form.GetType() == GetType())
-            {
-                form.Dispose();
-                return;
-            }
-
-            form.Show();
-            Hide();
-            form.FormClosed += (s, e) => Close();
-        }
     }
 }

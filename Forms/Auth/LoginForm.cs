@@ -55,6 +55,7 @@ namespace JewelryStore.Forms.Auth
                 return;
             }
 
+            CurrentSession.UserId = user.Id;
             ShiftTracker.Start();   // безопасно вызывать один раз за запуск, для любой роли
 
             Form? homeForm = user.Role switch
