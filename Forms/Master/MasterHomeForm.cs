@@ -8,27 +8,18 @@ namespace JewelryStore.Forms.Master
 {
     public class MasterHomeForm : MasterBaseForm
     {
-        private class RepairDemoItem
-        {
-            public string Name = "";
-            public string Article = "";
-            public string Status = "";
-        }
-
-        private static readonly List<RepairDemoItem> AllItems = new()
-        {
-            new RepairDemoItem { Name = "Каблучка «Аврора»", Article = "J-001", Status = "В процесі" },
-            new RepairDemoItem { Name = "Браслет «Мілан»", Article = "J-003", Status = "Прийнято в роботу" },
-            new RepairDemoItem { Name = "Підвіска «Крапля»", Article = "J-012", Status = "Готово" },
-            new RepairDemoItem { Name = "Сережки «Крапельки»", Article = "J-006", Status = "Не почато" },
-            new RepairDemoItem { Name = "Каблучка «Класика»", Article = "J-009", Status = "Готово" },
-        };
+        private readonly MasterRepository repository = new();
+        private List<MasterRepair> AllItems = new();
+        private readonly Label[] counts = new Label[3];
+        private string query = "";
 
         private DataGridView _table = null!;
 
         public MasterHomeForm() : base("Головна")
         {
             BuildContent();
+            Activated += (s, e) => Reload();
+            Reload();
         }
 
         private void BuildContent()
@@ -55,9 +46,9 @@ namespace JewelryStore.Forms.Master
                 FlowDirection = FlowDirection.LeftToRight
             };
 
-            cardsPanel.Controls.Add(BuildStatCard("В ремонті", inRepair));
-            cardsPanel.Controls.Add(BuildStatCard("Готово, не отримано", doneNotReceived));
-            cardsPanel.Controls.Add(BuildStatCard("Не почато", notStarted));
+            cardsPanel.Controls.Add(BuildStatCard("В ремонті", inRepair, 0));
+            cardsPanel.Controls.Add(BuildStatCard("Готово, не передано", doneNotReceived, 1));
+            cardsPanel.Controls.Add(BuildStatCard("Не почато", notStarted, 2));
 
             var tableTitle = new Label
             {
@@ -98,7 +89,7 @@ namespace JewelryStore.Forms.Master
             _table.DefaultCellStyle.Padding = new Padding(4, 0, 0, 0);
 
             _table.Columns.Add("Name", "Назва виробу");
-            _table.Columns.Add("Article", "Артикул");
+            _table.Columns.Add("Article", "№ заявки");
             _table.Columns.Add("Status", "Статус");
 
             _table.CellPainting += Table_CellPainting;
@@ -114,6 +105,7 @@ namespace JewelryStore.Forms.Master
         // Поиск из шапки (общей для всех страниц мастера) фильтрует эту таблицу.
         protected override void OnSearch(string query)
         {
+            this.query = query;
             if (string.IsNullOrWhiteSpace(query))
             {
                 FillTable(AllItems);
@@ -122,30 +114,34 @@ namespace JewelryStore.Forms.Master
 
             var filtered = AllItems.Where(i =>
                 i.Name.Contains(query, System.StringComparison.OrdinalIgnoreCase) ||
-                i.Article.Contains(query, System.StringComparison.OrdinalIgnoreCase) ||
+                i.Number.Contains(query, System.StringComparison.OrdinalIgnoreCase) ||
                 i.Status.Contains(query, System.StringComparison.OrdinalIgnoreCase)
             ).ToList();
 
             FillTable(filtered);
         }
 
-        private void FillTable(IEnumerable<RepairDemoItem> items)
+        private void FillTable(IEnumerable<MasterRepair> items)
         {
             _table.Rows.Clear();
             foreach (var item in items)
-                _table.Rows.Add(item.Name, item.Article, item.Status);
+                _table.Rows.Add(item.Name, item.Number, item.Status);
         }
 
-        private static Panel BuildStatCard(string title, int value)
+        private void Reload()
         {
-            var panel = new Panel
-            {
-                Width = 300,
-                Height = 120,
-                Margin = new Padding(10, 0, 10, 0),
-                BackColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle
-            };
+            AllItems = repository.GetRepairs();
+            counts[0].Text = AllItems.Count(i => i.Status is "В процесі" or "Прийнято в роботу").ToString();
+            counts[1].Text = AllItems.Count(i => i.Status == "Готово").ToString();
+            counts[2].Text = AllItems.Count(i => i.Status == "Не почато").ToString();
+            OnSearch(query);
+        }
+
+        private Panel BuildStatCard(string title, int value, int index)
+        {
+            var panel = UiHelper.CreatePanel(Color.FromArgb(245, 247, 250), 12);
+            panel.Size = new Size(280, 120);
+            panel.Margin = new Padding(10, 0, 10, 0);
             panel.Controls.Add(new Label
             {
                 Text = title,
@@ -154,14 +150,15 @@ namespace JewelryStore.Forms.Master
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9)
             });
-            panel.Controls.Add(new Label
+            counts[index] = new Label
             {
                 Text = value.ToString(),
                 Top = 42,
                 Left = 12,
                 AutoSize = true,
                 Font = new Font("Segoe UI", 24, FontStyle.Bold)
-            });
+            };
+            panel.Controls.Add(counts[index]);
             return panel;
         }
 

@@ -1,10 +1,11 @@
 ﻿
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Printing;
 using System.Globalization;
 using System.Windows.Forms;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 
 namespace JewelryStore
 {
@@ -136,82 +137,31 @@ namespace JewelryStore
             string documentName,
             List<PrintLine> lines)
         {
-            using var document = new PrintDocument();
-
-            document.DocumentName = documentName;
-            document.DefaultPageSettings.Landscape = false;
-
-            document.DefaultPageSettings.Margins =
-                new Margins(55, 55, 55, 55);
-
-            int currentLine = 0;
-
-            document.PrintPage += (sender, e) =>
+            using var dialog = new SaveFileDialog
             {
-                if (e.Graphics == null)
-                    return;
-
-                Graphics graphics = e.Graphics;
-
-                float x = e.MarginBounds.Left;
-                float y = e.MarginBounds.Top;
-                float width = e.MarginBounds.Width;
-                float bottom = e.MarginBounds.Bottom;
-
-                while (currentLine < lines.Count)
+                Title = "Зберегти документ PDF",
+                Filter = "PDF (*.pdf)|*.pdf",
+                FileName = documentName + ".pdf",
+                DefaultExt = "pdf",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog() != DialogResult.OK) return;
+            QuestPDF.Settings.License = LicenseType.Community;
+            Document.Create(doc => doc.Page(page =>
+            {
+                page.Size(PageSizes.A4); page.Margin(36);
+                page.DefaultTextStyle(t => t.FontSize(10));
+                page.Content().Column(column =>
                 {
-                    PrintLine line = lines[currentLine];
-
-                    using var font = new Font(
-                        "Segoe UI",
-                        line.Size,
-                        line.Bold
-                            ? FontStyle.Bold
-                            : FontStyle.Regular);
-
-                    string measuredText =
-                        line.Text.Length == 0 ? " " : line.Text;
-
-                    float height = graphics.MeasureString(
-                        measuredText,
-                        font,
-                        (int)width).Height;
-
-                    if (y + height > bottom &&
-                        y > e.MarginBounds.Top)
+                    foreach (var line in lines)
                     {
-                        e.HasMorePages = true;
-                        return;
+                        var text = column.Item().PaddingBottom(line.SpaceAfter).Text(string.IsNullOrWhiteSpace(line.Text) ? " " : line.Text).FontSize(line.Size);
+                        if (line.Bold) text.Bold();
                     }
-
-                    if (line.Text.Length > 0)
-                    {
-                        graphics.DrawString(
-                            line.Text,
-                            font,
-                            Brushes.Black,
-                            new RectangleF(
-                                x, y, width, height + 5));
-                    }
-
-                    y += height + line.SpaceAfter;
-                    currentLine++;
-                }
-
-                e.HasMorePages = false;
-            };
-
-            using var dialog = new PrintDialog
-            {
-                Document = document,
-                UseEXDialog = true,
-                AllowSomePages = false
-            };
-
-            if (dialog.ShowDialog() != DialogResult.OK)
-                return;
-
-            document.Print();
+                });
+                page.Footer().AlignCenter().Text(t => { t.Span("JewelryStore • "); t.CurrentPageNumber(); });
+            })).GeneratePdf(dialog.FileName);
         }
 
         private static void Add(
