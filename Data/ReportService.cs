@@ -181,7 +181,6 @@ namespace JewelryStore
             new List<string> { "Усі типи" }
                 .Concat(ClientRepository.GetJewelryTypes()).ToList();
 
-        // Фильтр накладных
         private static List<string> DeliveryOptions()
         {
             var list = new List<string> { "Усі накладні" };
@@ -481,15 +480,28 @@ namespace JewelryStore
 
         private static ReportData BuildStock(ReportQuery q)
         {
-            string type = FilterIndex(q, 0) > 0 ? FilterValue(q, 0) : null;
+            string type = FilterIndex(q, 0) > 0
+                ? FilterValue(q, 0)
+                : null;
+
             int status = FilterIndex(q, 1);
 
             var rows = Select(@"
-                SELECT j.Article, j.Name, jt.Name, m.Name,
-                       j.Fineness, j.Weight, j.Price, j.Stock
+                SELECT
+                    j.Id,
+                    j.Article,
+                    j.Name,
+                    jt.Name,
+                    m.Name,
+                    j.Fineness,
+                    j.Weight,
+                    j.Price,
+                    j.Stock
                 FROM Jewelry j
-                JOIN JewelryTypes jt ON jt.Id = j.JewelryTypeId
-                JOIN Materials m ON m.Id = j.MaterialId
+                JOIN JewelryTypes jt
+                    ON jt.Id = j.JewelryTypeId
+                JOIN Materials m
+                    ON m.Id = j.MaterialId
                 WHERE (@type IS NULL OR jt.Name = @type)
                   AND (
                        @status = 0
@@ -498,12 +510,40 @@ namespace JewelryStore
                        OR (@status = 3 AND j.Stock BETWEEN 1 AND 2)
                   )
                 ORDER BY j.Stock, j.Name",
-                ("@type", type), ("@status", status));
+                ("@type", type),
+                ("@status", status));
+
+            // Все доступные размеры колец берём из таблицы JewelryRingSizes
+            var ringSizesByJewelryId = new Dictionary<int, List<double>>();
+
+            var sizeRows = Select(@"
+                SELECT JewelryId, RingSize
+                FROM JewelryRingSizes
+                WHERE RingSize > 0
+                ORDER BY RingSize");
+
+            foreach (var sr in sizeRows)
+            {
+                int jewelryId = I(sr[0]);
+                double size = Convert.ToDouble(sr[1], CultureInfo.InvariantCulture);
+
+                if (!ringSizesByJewelryId.TryGetValue(jewelryId, out var list))
+                {
+                    list = new List<double>();
+                    ringSizesByJewelryId[jewelryId] = list;
+                }
+
+                if (!list.Contains(size))
+                    list.Add(size);
+            }
 
             var data = new ReportData
             {
                 Title = "Наявність товарів у магазині",
-                Subtitle = $"Станом на {DateTime.Now:dd.MM.yyyy HH:mm} | Тип: {FilterValue(q, 0)} | Наявність: {FilterValue(q, 1)}"
+                Subtitle =
+                    $"Станом на {DateTime.Now:dd.MM.yyyy HH:mm} | " +
+                    $"Тип: {FilterValue(q, 0)} | " +
+                    $"Наявність: {FilterValue(q, 1)}"
             };
 
             data.AddColumn("Артикул", 1f);
@@ -511,16 +551,30 @@ namespace JewelryStore
             data.AddColumn("Тип", 1.2f);
             data.AddColumn("Метал, проба", 1.5f);
             data.AddColumn("Вага, г", 0.8f, true);
+            data.AddColumn("Розмір кільця", 1.5f);
             data.AddColumn("Ціна, грн", 1f, true);
             data.AddColumn("К-сть", 0.7f, true);
             data.AddColumn("Вартість, грн", 1.2f, true);
 
-            int units = 0, value = 0, missing = 0;
+            int units = 0;
+            int value = 0;
+            int missing = 0;
 
             foreach (var r in rows)
             {
-                int price = I(r[6]);
-                int stock = I(r[7]);
+                int jewelryId = I(r[0]);
+                string typeName = S(r[3]);
+                int price = I(r[7]);
+                int stock = I(r[8]);
+
+                string ringSize = "—";
+
+                if (typeName == "Каблучки" && stock > 0 &&
+                    ringSizesByJewelryId.TryGetValue(jewelryId, out var sizes) &&
+                    sizes.Count > 0)
+                {
+                    ringSize = string.Join(", ", sizes.Select(FormatReportRingSize));
+                }
 
                 units += stock;
                 value += price * stock;
@@ -530,9 +584,20 @@ namespace JewelryStore
 
                 data.Rows.Add(new[]
                 {
-                    S(r[0]), S(r[1]), S(r[2]), Metal(S(r[3]), I(r[4])),
-                    Convert.ToDouble(r[5], CultureInfo.InvariantCulture).ToString("0.0", CultureInfo.InvariantCulture),
-                    N(price), stock.ToString(), N(price * stock)
+                    S(r[1]),
+                    S(r[2]),
+                    typeName,
+                    Metal(S(r[4]), I(r[5])),
+                    Convert.ToDouble(
+                        r[6],
+                        CultureInfo.InvariantCulture
+                    ).ToString(
+                        "0.0",
+                        CultureInfo.InvariantCulture),
+                    ringSize,
+                    N(price),
+                    stock.ToString(),
+                    N(price * stock)
                 });
             }
 
@@ -840,122 +905,89 @@ namespace JewelryStore
             return data;
         }
 
-        private static string WorkLine((int Shifts, TimeSpan Time, int Pay) t) =>
-            $"{t.Shifts} зм. • {Hours(t.Time)} • {N(t.Pay)} грн";
-
-        private static string Hours(TimeSpan time) =>
-            $"{(int)time.TotalHours} год {time.Minutes:00} хв";
-
-        private static bool TryStamp(string text, out DateTime value) =>
-            DateTime.TryParseExact(
-                text,
-                "yyyy-MM-dd HH:mm:ss",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out value);
-
         // =====================================================
         // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
         // =====================================================
 
-        private static int Delivered(DateTime from, DateTime to)
-        {
-            return Scalar(@"
+        private static string FormatReportRingSize(double size) =>
+            Math.Abs(size % 1) < 0.001
+                ? size.ToString("0", CultureInfo.InvariantCulture)
+                : size.ToString("0.0", CultureInfo.InvariantCulture);
+
+        private static int Delivered(DateTime from, DateTime to) =>
+            Scalar(@"
                 SELECT COALESCE(SUM(di.Quantity), 0)
                 FROM DeliveryItems di
                 JOIN Deliveries d ON d.Id = di.DeliveryId
                 WHERE date(d.DeliveryDate) BETWEEN @from AND @to",
-                ("@from", D(from)),
-                ("@to", D(to)));
-        }
+                ("@from", D(from)), ("@to", D(to)));
 
-        private static List<object[]> Select(
-            string sql,
-            params (string Name, object? Value)[] ps)
-        {
-            var rows = new List<object[]>();
+        private static string D(DateTime date) => date.ToString("yyyy-MM-dd");
 
-            using var connection = Database.OpenConnection();
-            using var command = connection.CreateCommand();
+        private static string Dt(string iso) =>
+            DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)
+                ? dt.ToString("dd.MM.yyyy")
+                : iso;
 
-            command.CommandText = sql;
+        private static bool TryStamp(string value, out DateTime dt) =>
+            DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out dt) ||
+            DateTime.TryParse(value, out dt);
 
-            foreach (var (name, value) in ps)
-                command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        private static string S(object? value) =>
+            value == null || value == DBNull.Value ? "" : value.ToString() ?? "";
 
-            try
-            {
-                using var reader = command.ExecuteReader();
+        private static int I(object? value) =>
+            value == null || value == DBNull.Value ? 0 : Convert.ToInt32(value, CultureInfo.InvariantCulture);
 
-                while (reader.Read())
-                {
-                    var row = new object[reader.FieldCount];
-                    reader.GetValues(row);
-                    rows.Add(row);
-                }
-            }
-            catch (SqliteException ex)
-            {
-                string parameters = string.Join(
-                    Environment.NewLine,
-                    ps.Select(p => $"{p.Name} = {p.Value ?? "NULL"}"));
-
-                throw new Exception(
-                    "Помилка виконання SQL-запиту." +
-                    Environment.NewLine + Environment.NewLine +
-                    "Причина: " + ex.Message +
-                    Environment.NewLine + Environment.NewLine +
-                    "SQL-запит:" +
-                    Environment.NewLine + sql +
-                    Environment.NewLine + Environment.NewLine +
-                    "Параметри:" +
-                    Environment.NewLine + parameters,
-                    ex);
-            }
-
-            return rows;
-        }
-
-        private static int Scalar(
-            string sql,
-            params (string Name, object? Value)[] ps)
-        {
-            var rows = Select(sql, ps);
-
-            return rows.Count == 0 ? 0 : I(rows[0][0]);
-        }
-
-        private static string D(DateTime date) =>
-            date.ToString("yyyy-MM-dd");
-
-        private static int I(object value) =>
-            Convert.ToInt32(value);
-
-        private static string S(object value) =>
-            Convert.ToString(value) ?? "";
-
-        private static string N(int value) =>
-            value.ToString("N0");
+        private static string N(int value) => value.ToString("N0");
 
         private static string Metal(string material, int fineness) =>
             fineness > 0 ? $"{material}, {fineness}" : material;
 
-        private static string Dt(string iso)
+        private static string Hours(TimeSpan span)
         {
-            if (string.IsNullOrWhiteSpace(iso) || iso.Length < 10)
-                return iso ?? "";
+            int totalMinutes = (int)Math.Round(span.TotalMinutes);
+            return $"{totalMinutes / 60} год {totalMinutes % 60:D2} хв";
+        }
 
-            if (DateTime.TryParseExact(
-                iso.Substring(0, 10),
-                "yyyy-MM-dd",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out DateTime date))
+        private static string WorkLine((int Shifts, TimeSpan Time, int Pay) t) =>
+            $"{t.Shifts} змін · {Hours(t.Time)} · {N(t.Pay)} грн";
+
+        private static int Scalar(string sql, params (string Name, object? Value)[] ps)
+        {
+            using var connection = Database.OpenConnection();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = sql;
+
+            foreach (var (name, value) in ps)
+                cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+
+            var res = cmd.ExecuteScalar();
+            return res == null || res == DBNull.Value ? 0 : Convert.ToInt32(res, CultureInfo.InvariantCulture);
+        }
+
+        private static List<object?[]> Select(string sql, params (string Name, object? Value)[] ps)
+        {
+            var list = new List<object?[]>();
+
+            using var connection = Database.OpenConnection();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = sql;
+
+            foreach (var (name, value) in ps)
+                cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+
+            using var reader = cmd.ExecuteReader();
+
+            while (reader.Read())
             {
-                return date.ToString("dd.MM.yyyy");
+                var row = new object?[reader.FieldCount];
+                for (int i = 0; i < reader.FieldCount; i++)
+                    row[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                list.Add(row);
             }
 
-            return iso;
+            return list;
         }
     }
 }

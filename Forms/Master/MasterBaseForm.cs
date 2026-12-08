@@ -140,8 +140,14 @@ namespace JewelryStore.Forms.Master
             _shiftTimeLabel.Text = $"Зміна: {ShiftTracker.Format(ShiftTracker.Elapsed)}";
             _shiftDetailsLabel.Text =
                 $"з {ShiftTracker.StartedAt:HH:mm} • сьогодні: {ShiftTracker.FormatShort(ShiftTracker.TodayTotal)}";
+
         }
 
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            UiHelper.ScaleFonts(this, 1.05f);
+        }
         protected virtual void OnSearch(string query) { }
 
         private void AddMenuButton(string text, string activeMenuItem, Action onClick)

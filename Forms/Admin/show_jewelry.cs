@@ -36,7 +36,6 @@ namespace JewelryStore.Forms.Admin
         private readonly RadioButton cashRadio = new();
         private readonly RadioButton cardRadio = new();
 
-        // 2 = пункт меню "Ювелірні вироби"
         public show_jewelry() : base(selectedMenuIndex: 2)
         {
             Text = "JewelryStore — Ювелірні вироби";
@@ -48,7 +47,6 @@ namespace JewelryStore.Forms.Admin
             BuildContent();
             LoadCatalog();
 
-            // Когда возвращаемся на эту страницу, остатки могли измениться
             VisibleChanged += (s, e) =>
             {
                 if (Visible)
@@ -78,7 +76,6 @@ namespace JewelryStore.Forms.Admin
 
             contentHost.Controls.Add(root);
 
-            // ---------- Три действия сверху ----------
             var actions = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -102,7 +99,6 @@ namespace JewelryStore.Forms.Admin
                 "🛒", "Нова покупка", false,
                 () => SetCartVisible(!cartPanel.Visible)));
 
-            // ---------- Каталог слева + корзина справа ----------
             catalogBody = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -148,7 +144,6 @@ namespace JewelryStore.Forms.Admin
 
             panel.Controls.Add(layout);
 
-            // Фильтры
             var filterFlow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -177,7 +172,6 @@ namespace JewelryStore.Forms.Admin
             materialFilter.SelectedIndexChanged += (s, e) => LoadCatalog();
             stockFilter.SelectedIndexChanged += (s, e) => LoadCatalog();
 
-            // Счётчик результатов
             resultLabel.Dock = DockStyle.Fill;
             resultLabel.TextAlign = ContentAlignment.MiddleLeft;
             resultLabel.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
@@ -185,7 +179,6 @@ namespace JewelryStore.Forms.Admin
 
             layout.Controls.Add(resultLabel, 0, 1);
 
-            // Карточки
             catalogFlow.Dock = DockStyle.Fill;
             catalogFlow.AutoScroll = true;
             catalogFlow.WrapContents = true;
@@ -223,7 +216,6 @@ namespace JewelryStore.Forms.Admin
 
             panel.Controls.Add(layout);
 
-            // Заголовок
             cartTitle.Dock = DockStyle.Fill;
             cartTitle.TextAlign = ContentAlignment.MiddleLeft;
             cartTitle.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
@@ -231,14 +223,11 @@ namespace JewelryStore.Forms.Admin
 
             layout.Controls.Add(cartTitle, 0, 0);
 
-            // Список позиций
             ConfigureCartGrid();
-
             cartGrid.Dock = DockStyle.Fill;
 
             layout.Controls.Add(cartGrid, 0, 1);
 
-            // Кнопки управления позициями
             var qty = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -255,7 +244,6 @@ namespace JewelryStore.Forms.Admin
 
             layout.Controls.Add(qty, 0, 2);
 
-            // Итог и способ оплаты
             var payment = new Panel
             {
                 Dock = DockStyle.Fill,
@@ -286,12 +274,15 @@ namespace JewelryStore.Forms.Admin
             payment.Controls.Add(cardRadio);
 
             cashLabel.Text = "Отримано від покупця:";
-            cashLabel.AutoSize = true;
-            cashLabel.Location = new Point(0, 86);
+            cashLabel.AutoSize = false;
+            cashLabel.Location = new Point(0, 84);
+            cashLabel.Size = new Size(158, 26);
+            cashLabel.TextAlign = ContentAlignment.MiddleLeft;
             cashLabel.ForeColor = textColor;
+            cashLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
 
-            cashGiven.Location = new Point(165, 82);
-            cashGiven.Width = 150;
+            cashGiven.Location = new Point(162, 82);
+            cashGiven.Width = 158;
             cashGiven.Maximum = 10_000_000;
             cashGiven.Increment = 100;
             cashGiven.ThousandsSeparator = true;
@@ -310,7 +301,6 @@ namespace JewelryStore.Forms.Admin
 
             layout.Controls.Add(payment, 0, 3);
 
-            // Кнопка оплаты
             var pay = new Button
             {
                 Text = "Оплата",
@@ -398,7 +388,6 @@ namespace JewelryStore.Forms.Admin
                     i.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     i.Article.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     i.TypeName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-
                     i.MetalText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     i.Stone.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     i.Description.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -441,7 +430,6 @@ namespace JewelryStore.Forms.Admin
             card.Size = new Size(250, 400);
             card.Margin = new Padding(0, 0, 14, 14);
 
-            // Фото
             var picture = new PictureBox
             {
                 Location = new Point(0, 0),
@@ -455,7 +443,6 @@ namespace JewelryStore.Forms.Admin
 
             card.Controls.Add(picture);
 
-            // Плашка "нет в наличии" поверх фото
             if (!available)
             {
                 var badge = new Label
@@ -569,10 +556,17 @@ namespace JewelryStore.Forms.Admin
 
             actionButton.Click += (s, e) =>
             {
-                if (available)
-                    AddToCart(item);
-                else
+                if (!available)
+                {
                     ShowMissingDialog(item.Name);
+                    return;
+                }
+
+                // Для колец сначала открываем выбор размера
+                if (item.TypeName == "Каблучки")
+                    ShowDetails(item);
+                else
+                    AddToCart(item, null);
             };
 
             card.Controls.Add(detailsButton);
@@ -583,13 +577,19 @@ namespace JewelryStore.Forms.Admin
 
         private void ShowDetails(JewelryItem item)
         {
-            using var dialog = new JewelryDetailsForm(item);
+            List<double> availableSizes = item.TypeName == "Каблучки"
+                ? JewelryRepository.GetAvailableRingSizes(item)
+                : new List<double>();
+
+            using var dialog = new JewelryDetailsForm(item, availableSizes);
 
             if (dialog.ShowDialog(this) != DialogResult.Yes)
                 return;
 
-            if (item.InStock)
-                AddToCart(item);
+            bool canBuy = item.InStock && (item.TypeName != "Каблучки" || availableSizes.Count > 0);
+
+            if (canBuy)
+                AddToCart(item, dialog.SelectedRingSize);
             else
                 ShowMissingDialog(item.Name);
         }
@@ -618,19 +618,27 @@ namespace JewelryStore.Forms.Admin
             catalogBody.ColumnStyles[1].Width = visible ? 370 : 0;
         }
 
-        private void AddToCart(JewelryItem item)
+        private void AddToCart(JewelryItem item, double? selectedRingSize)
         {
-            var line = cart.FirstOrDefault(l => l.Item.Id == item.Id);
+            var line = cart.FirstOrDefault(l =>
+                l.Item.Id == item.Id &&
+                Nullable.Equals(l.SelectedRingSize, selectedRingSize));
 
-            if (line == null)
+            int totalInCartForItem = cart
+                .Where(l => l.Item.Id == item.Id)
+                .Sum(l => l.Quantity);
+
+            if (selectedRingSize.HasValue && line != null)
             {
-                cart.Add(new CartLine(item, 1));
+                MessageBox.Show(
+                    $"«{item.Name}» (розмір {CartLine.FormatSize(selectedRingSize.Value)}) вже додано до кошика.",
+                    "JewelryStore",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
             }
-            else if (line.Quantity < item.Stock)
-            {
-                line.Quantity++;
-            }
-            else
+
+            if (totalInCartForItem >= item.Stock)
             {
                 MessageBox.Show(
                     $"«{item.Name}»: більше немає в наявності.",
@@ -640,8 +648,15 @@ namespace JewelryStore.Forms.Admin
                 return;
             }
 
+            if (line == null)
+                cart.Add(new CartLine(item, 1, selectedRingSize));
+            else
+                line.Quantity++;
+
             SetCartVisible(true);
-            RefreshCart(cart.FindIndex(l => l.Item.Id == item.Id));
+            RefreshCart(cart.FindIndex(l =>
+                l.Item.Id == item.Id &&
+                Nullable.Equals(l.SelectedRingSize, selectedRingSize)));
         }
 
         private void ChangeQuantity(int delta)
@@ -661,7 +676,21 @@ namespace JewelryStore.Forms.Admin
                 return;
             }
 
-            if (quantity > line.Item.Stock)
+            if (line.SelectedRingSize.HasValue && quantity > 1)
+            {
+                MessageBox.Show(
+                    "Кожен розмір каблучки в наявності в 1 екземплярі. Оберіть інший розмір у каталозі.",
+                    "JewelryStore",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            int totalInCartForItem = cart
+                .Where(l => l.Item.Id == line.Item.Id)
+                .Sum(l => l.Quantity);
+
+            if (delta > 0 && totalInCartForItem >= line.Item.Stock)
             {
                 MessageBox.Show(
                     $"«{line.Item.Name}»: у наявності лише {line.Item.Stock} шт.",
@@ -697,7 +726,7 @@ namespace JewelryStore.Forms.Admin
             cartGrid.Rows.Clear();
 
             foreach (var line in cart)
-                cartGrid.Rows.Add(line.Item.Name, line.Quantity, Money(line.Total));
+                cartGrid.Rows.Add(line.DisplayName, line.Quantity, Money(line.Total));
 
             if (selectIndex >= 0 && selectIndex < cartGrid.Rows.Count)
                 cartGrid.CurrentCell = cartGrid.Rows[selectIndex].Cells[0];
@@ -798,7 +827,7 @@ namespace JewelryStore.Forms.Admin
             cashGiven.Value = 0;
 
             RefreshCart();
-            LoadCatalog();   // остатки изменились
+            LoadCatalog();
         }
 
         private void SaveReceipt(
@@ -834,10 +863,6 @@ namespace JewelryStore.Forms.Admin
                     MessageBoxIcon.Error);
             }
         }
-
-        // =====================================================
-        // ВСПОМОГАТЕЛЬНОЕ
-        // =====================================================
 
         private static string Money(int value) => $"{value:N0} грн";
 
@@ -895,7 +920,6 @@ namespace JewelryStore.Forms.Admin
             return button;
         }
 
-        // Карточка-действие сверху (кликабельная целиком)
         private Panel CreateActionCard(string symbol, string caption, bool selected, Action onClick)
         {
             var card = CreatePanel(selected ? accent : Color.White, 12);

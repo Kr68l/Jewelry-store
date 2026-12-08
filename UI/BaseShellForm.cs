@@ -80,6 +80,11 @@ namespace JewelryStore
 
         // Наследники переопределяют, если нужна реакция на поиск
         protected virtual void OnSearchChanged() { }
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            UiHelper.ScaleFonts(this, 1.05f);
+        }
 
         // Клик по отчёту в раскрытом списке "Звіти":
         // с любой страницы открывает страницу отчётов на нужном отчёте

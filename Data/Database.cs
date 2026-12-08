@@ -84,7 +84,16 @@ namespace JewelryStore
                     Description TEXT NOT NULL DEFAULT '',
                     Price INTEGER NOT NULL,
                     Stock INTEGER NOT NULL DEFAULT 0,
-                    ImageFile TEXT NOT NULL DEFAULT ''
+                    ImageFile TEXT NOT NULL DEFAULT '',
+                    RingSize REAL
+                );
+
+                CREATE TABLE IF NOT EXISTS JewelryRingSizes (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    JewelryId INTEGER NOT NULL
+                        REFERENCES Jewelry(Id) ON DELETE CASCADE,
+                    RingSize REAL NOT NULL,
+                    UNIQUE (JewelryId, RingSize)
                 );
 
                 CREATE TABLE IF NOT EXISTS Orders (
@@ -142,10 +151,10 @@ namespace JewelryStore
                 );
             ");
 
-            // CREATE TABLE IF NOT EXISTS не добавляет новые столбцы в таблицу,
-            // которая уже существовала раньше, поэтому добавляем их вручную.
             EnsureColumn(connection, "Jewelry", "Fineness",
                 "INTEGER NOT NULL DEFAULT 0");
+
+            EnsureColumn(connection, "Jewelry", "RingSize", "REAL");
 
             if (EnsureColumn(connection, "Clients", "CreatedAt",
                 "TEXT NOT NULL DEFAULT '2000-01-01'"))
@@ -154,7 +163,6 @@ namespace JewelryStore
                     "UPDATE Clients SET CreatedAt = date('now', '-' || (Id % 90) || ' days')");
             }
 
-            // Shared customer data and optional link for anonymous or registered sales.
             EnsureColumn(connection, "Clients", "Phone", "TEXT NOT NULL DEFAULT ''");
             EnsureColumn(connection, "Clients", "Email", "TEXT NOT NULL DEFAULT ''");
             EnsureColumn(connection, "Orders", "ClientId", "INTEGER REFERENCES Clients(Id)");
@@ -168,18 +176,18 @@ namespace JewelryStore
             EnsureColumn(connection, "DeliveryItems", "Placed",
                 "INTEGER NOT NULL DEFAULT 0");
 
-            // Проставляем пробы изделиям, созданным до появления этой колонки
             FixFineness(connection);
 
             SeedBase(connection);
             SeedJewelry(connection);
+            ImportLegacyRingSizes(connection);
+            SeedRingSizes(connection);
+
             SeedHistory(connection);
             SeedExtras(connection);
 
             if (deliveriesUpgraded)
             {
-                // База создана старой версией: прежние поставки считаем разобранными
-                // и добавляем новую демо-поставку на сегодня
                 Exec(connection, null, "UPDATE DeliveryItems SET Placed = 1");
 
                 using var tx = connection.BeginTransaction();
@@ -190,7 +198,6 @@ namespace JewelryStore
             initialized = true;
         }
 
-        // Добавляет столбец, только если его ещё нет. Возвращает true, если столбец добавлен.
         private static bool EnsureColumn(
             SqliteConnection connection,
             string tableName,
@@ -231,7 +238,81 @@ namespace JewelryStore
             return true;
         }
 
-        // Пробы демо-изделий (обновляет только те, где проба ещё 0)
+        private static void ImportLegacyRingSizes(SqliteConnection connection)
+        {
+            Exec(connection, null, @"
+                INSERT OR IGNORE INTO JewelryRingSizes
+                    (JewelryId, RingSize)
+                SELECT
+                    Id,
+                    RingSize
+                FROM Jewelry
+                WHERE RingSize IS NOT NULL
+                  AND RingSize > 0;
+            ");
+        }
+
+        private static void SeedRingSizes(SqliteConnection connection)
+        {
+            using var tx = connection.BeginTransaction();
+
+            AddRingSizesIfEmpty(connection, tx, "J-001", 15, 16, 16.5, 18);
+            AddRingSizesIfEmpty(connection, tx, "J-005", 17.5, 18, 19, 21);
+            AddRingSizesIfEmpty(connection, tx, "J-009", 15, 16, 16.5, 18);
+
+            tx.Commit();
+        }
+
+        private static void AddRingSizesIfEmpty(
+            SqliteConnection connection,
+            SqliteTransaction tx,
+            string article,
+            params double[] sizes)
+        {
+            if (sizes.Length > 0)
+            {
+                Exec(connection, tx, @"
+                    UPDATE Jewelry
+                    SET RingSize = COALESCE(RingSize, @firstSize)
+                    WHERE Article = @article;",
+                    ("@article", article),
+                    ("@firstSize", sizes[0]));
+            }
+
+            using (var check = connection.CreateCommand())
+            {
+                check.Transaction = tx;
+
+                check.CommandText = @"
+                    SELECT COUNT(*)
+                    FROM JewelryRingSizes rs
+                    INNER JOIN Jewelry j
+                        ON j.Id = rs.JewelryId
+                    WHERE j.Article = @article;
+                ";
+
+                check.Parameters.AddWithValue("@article", article);
+
+                int existing = Convert.ToInt32(check.ExecuteScalar());
+
+                if (existing > 0)
+                    return;
+            }
+
+            foreach (double size in sizes)
+            {
+                Exec(connection, tx, @"
+                    INSERT OR IGNORE INTO JewelryRingSizes
+                        (JewelryId, RingSize)
+                    SELECT Id, @size
+                    FROM Jewelry
+                    WHERE Article = @article;
+                ",
+                ("@article", article),
+                ("@size", size));
+            }
+        }
+
         private static void FixFineness(SqliteConnection connection)
         {
             Exec(connection, null, @"
@@ -245,9 +326,6 @@ namespace JewelryStore
                     WHERE Fineness = 0 AND Article IN ('J-005', 'J-010', 'J-012');");
         }
 
-        // ---------------------------------------------------------
-        // Города, отделение, типы, материалы, покупатели
-        // ---------------------------------------------------------
         private static void SeedBase(SqliteConnection connection)
         {
             if (Count(connection, null, "Cities") > 0)
@@ -332,9 +410,6 @@ namespace JewelryStore
             tx.Commit();
         }
 
-        // ---------------------------------------------------------
-        // Каталог украшений
-        // ---------------------------------------------------------
         private static void SeedJewelry(SqliteConnection connection)
         {
             if (Count(connection, null, "Jewelry") > 0)
@@ -423,9 +498,6 @@ namespace JewelryStore
             tx.Commit();
         }
 
-        // ---------------------------------------------------------
-        // История продаж за 100 дней
-        // ---------------------------------------------------------
         private static void SeedHistory(SqliteConnection connection)
         {
             if (Count(connection, null, "Orders") > 0)
@@ -513,9 +585,6 @@ namespace JewelryStore
             tx.Commit();
         }
 
-        // ---------------------------------------------------------
-        // Поставки, ремонт, заявки менеджеру
-        // ---------------------------------------------------------
         private static void SeedExtras(SqliteConnection connection)
         {
             var today = DateTime.Today;
@@ -524,7 +593,6 @@ namespace JewelryStore
 
             if (Count(connection, tx, "Deliveries") == 0)
             {
-                // Прошлые поставки: уже разобраны (статус «Завершена»)
                 var deliveries = new (int Days, string Doc,
                     (int Jewelry, int Qty)[] Lines)[]
                 {
@@ -567,7 +635,6 @@ namespace JewelryStore
                     deliveryId++;
                 }
 
-                // Новая поставка на сегодня (демо), которую нужно принять
                 InsertDemoDelivery(connection, tx);
             }
 
@@ -627,7 +694,6 @@ namespace JewelryStore
             tx.Commit();
         }
 
-        // Демо-поставка на сегодня со статусом «Нова» (добавляется один раз)
         private static void InsertDemoDelivery(SqliteConnection connection, SqliteTransaction? tx)
         {
             if (Count(connection, tx, "Deliveries WHERE DocNumber = 'ПН-0140'") > 0)
@@ -651,9 +717,6 @@ namespace JewelryStore
             }
         }
 
-        // ---------------------------------------------------------
-        // Вспомогательные методы
-        // ---------------------------------------------------------
         private static int Count(
             SqliteConnection connection,
             SqliteTransaction? tx,

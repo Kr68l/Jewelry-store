@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Microsoft.Data.Sqlite;
 
@@ -31,7 +30,8 @@ namespace JewelryStore
                     j.Price,
                     j.Stock,
                     j.ImageFile,
-                    j.Fineness
+                    j.Fineness,
+                    j.RingSize
                 FROM Jewelry j
                 INNER JOIN JewelryTypes jt
                     ON jt.Id = j.JewelryTypeId
@@ -77,7 +77,10 @@ namespace JewelryStore
                         price: reader.GetInt32(8),
                         stock: reader.GetInt32(9),
                         imageFile: reader.GetString(10),
-                        fineness: reader.GetInt32(11)
+                        fineness: reader.GetInt32(11),
+                        ringSize: reader.IsDBNull(12)
+                            ? null
+                            : reader.GetDouble(12)
                     ));
                 }
             }
@@ -95,6 +98,40 @@ namespace JewelryStore
             }
 
             return list;
+        }
+
+        // Получение всех доступных размеров кольца из JewelryRingSizes
+        public static List<double> GetAvailableRingSizes(JewelryItem item)
+        {
+            var sizes = new List<double>();
+
+            if (item.TypeName != "Каблучки" || item.Stock <= 0)
+                return sizes;
+
+            using var connection = Database.OpenConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                SELECT DISTINCT RingSize
+                FROM JewelryRingSizes
+                WHERE JewelryId = @id
+                  AND RingSize > 0
+                ORDER BY RingSize";
+
+            command.Parameters.AddWithValue("@id", item.Id);
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                sizes.Add(reader.GetDouble(0));
+            }
+
+            // Резерв: если в JewelryRingSizes пусто, но в самой таблице Jewelry размер есть
+            if (sizes.Count == 0 && item.RingSize.HasValue && item.RingSize.Value > 0)
+                sizes.Add(item.RingSize.Value);
+
+            return sizes;
         }
 
         // Заявка генеральному менеджеру об отсутствующей прикрасе
@@ -124,7 +161,7 @@ namespace JewelryStore
             command.ExecuteNonQuery();
         }
 
-        // Оформление покупки
+        // Оформление покупки (с удалением проданного размера кольца из базы)
         public static int CreateOrder(
             IEnumerable<CartLine> lines,
             string paymentMethod,
@@ -132,6 +169,7 @@ namespace JewelryStore
             int? clientId = null)
         {
             Database.Initialize();
+
             using var connection = Database.OpenConnection();
             using var tx = connection.BeginTransaction();
 
@@ -155,7 +193,9 @@ namespace JewelryStore
 
                 cmd.Parameters.AddWithValue("@method", paymentMethod);
                 cmd.Parameters.AddWithValue("@total", total);
-                cmd.Parameters.AddWithValue("@client", (object?)clientId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue(
+                    "@client",
+                    (object?)clientId ?? DBNull.Value);
 
                 orderId = Convert.ToInt32(cmd.ExecuteScalar());
             }
@@ -177,26 +217,58 @@ namespace JewelryStore
                     if (stock.ExecuteNonQuery() == 0)
                     {
                         throw new InvalidOperationException(
-                            $"Недостатньо товару «{line.Item.Name}» у наявності.");
+                            $"Недостатньо товару «{line.DisplayName}» у наявності.");
                     }
                 }
 
-                using (var item = connection.CreateCommand())
+                // Если куплено кольцо с выбранным размером — убираем этот размер из наличия
+                if (line.SelectedRingSize.HasValue)
                 {
-                    item.Transaction = tx;
+                    using var delSize = connection.CreateCommand();
+                    delSize.Transaction = tx;
 
-                    item.CommandText = @"
+                    delSize.CommandText = @"
+                        DELETE FROM JewelryRingSizes
+                        WHERE JewelryId = @id
+                          AND ABS(RingSize - @size) < 0.001;";
+
+                    delSize.Parameters.AddWithValue("@id", line.Item.Id);
+                    delSize.Parameters.AddWithValue("@size", line.SelectedRingSize.Value);
+                    delSize.ExecuteNonQuery();
+
+                    // Обновляем основной RingSize в Jewelry (берём следующий доступный или NULL)
+                    using var syncMainSize = connection.CreateCommand();
+                    syncMainSize.Transaction = tx;
+
+                    syncMainSize.CommandText = @"
+                        UPDATE Jewelry
+                        SET RingSize = (
+                            SELECT MIN(RingSize)
+                            FROM JewelryRingSizes
+                            WHERE JewelryId = @id
+                        )
+                        WHERE Id = @id;";
+
+                    syncMainSize.Parameters.AddWithValue("@id", line.Item.Id);
+                    syncMainSize.ExecuteNonQuery();
+                }
+
+                using (var itemCommand = connection.CreateCommand())
+                {
+                    itemCommand.Transaction = tx;
+
+                    itemCommand.CommandText = @"
                         INSERT INTO OrderItems
                             (OrderId, JewelryId, Quantity, Price)
                         VALUES
                             (@order, @jewelry, @q, @price)";
 
-                    item.Parameters.AddWithValue("@order", orderId);
-                    item.Parameters.AddWithValue("@jewelry", line.Item.Id);
-                    item.Parameters.AddWithValue("@q", line.Quantity);
-                    item.Parameters.AddWithValue("@price", line.Item.Price);
+                    itemCommand.Parameters.AddWithValue("@order", orderId);
+                    itemCommand.Parameters.AddWithValue("@jewelry", line.Item.Id);
+                    itemCommand.Parameters.AddWithValue("@q", line.Quantity);
+                    itemCommand.Parameters.AddWithValue("@price", line.Item.Price);
 
-                    item.ExecuteNonQuery();
+                    itemCommand.ExecuteNonQuery();
                 }
             }
 
