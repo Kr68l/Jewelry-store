@@ -9,16 +9,18 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Forms\GeneralManager\**" />
+    <EmbeddedResource Remove="Forms\GeneralManager\**" />
+    <None Remove="Forms\GeneralManager\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Remove="show_all_people.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
     <PackageReference Include="QuestPDF" Version="2026.9.1" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="Forms\GeneralManager\" />
   </ItemGroup>
 
 </Project>

@@ -50,43 +50,46 @@ namespace JewelryStore.Forms.Master
             ContentPanel.Controls.Add(_root);
 
             // ---------- Заголовок ----------
-            var headerPanel = new Panel { Dock = DockStyle.Fill, Height = 70, Margin = new Padding(0, 0, 0, 12) };
+            var headerPanel = new Panel { Dock = DockStyle.Fill, Height = 90, Margin = new Padding(0, 0, 0, 12) };
 
-            _titleLabel = new Label { Font = new Font("Segoe UI", 15, FontStyle.Bold), AutoSize = true, Location = new Point(0, 0) };
-            _descLabel = new Label { Font = new Font("Segoe UI", 9), ForeColor = Color.Gray, AutoSize = true, Location = new Point(0, 34) };
+            _titleLabel = new Label { Font = new Font("Segoe UI", 22, FontStyle.Bold), AutoSize = true, Location = new Point(0, 0) };
+            _descLabel = new Label { Font = new Font("Segoe UI", 12), ForeColor = Color.Gray, AutoSize = true, Location = new Point(0, 44) };
 
             var pdfButton = new Button
             {
                 Text = "⬇  Завантажити PDF",
                 Size = new Size(200, 42),
-                Location = new Point(780, 10),
+                Location = new Point(0, 0),
+                Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10, FontStyle.Bold)
+                Font = new Font("Segoe UI", 12, FontStyle.Bold)
             };
             pdfButton.FlatAppearance.BorderSize = 0;
             pdfButton.Click += (s, e) => ExportPdf();
 
-            headerPanel.Controls.Add(_titleLabel);
-            headerPanel.Controls.Add(_descLabel);
-            headerPanel.Controls.Add(pdfButton);
+            var head = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
+            head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
+            head.RowStyles.Add(new RowStyle(SizeType.Absolute, 42)); head.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            _titleLabel.Dock = _descLabel.Dock = DockStyle.Fill; pdfButton.Dock = DockStyle.Fill;
+            head.Controls.Add(_titleLabel, 0, 0); head.Controls.Add(_descLabel, 0, 1); head.Controls.Add(pdfButton, 1, 0); head.SetRowSpan(pdfButton, 2); headerPanel.Controls.Add(head);
             _root.Controls.Add(headerPanel, 0, 0);
 
             // ---------- Фильтры: вибір звіту + період ----------
             var filterPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 0, 0, 12) };
 
-            var reportContainer = new Panel { Width = 260, Height = 62, Margin = new Padding(0, 0, 20, 0) };
-            reportContainer.Controls.Add(new Label { Text = "Звіт:", Dock = DockStyle.Top, Height = 22, Font = new Font("Segoe UI", 9, FontStyle.Bold) });
-            _reportCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 256, Top = 26 };
+            var reportContainer = new Panel { Width = 300, Height = 74, Margin = new Padding(0, 0, 20, 0) };
+            reportContainer.Controls.Add(new Label { Text = "Звіт:", Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12, FontStyle.Bold) });
+            _reportCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 296, Top = 32 };
             foreach (var id in MasterReportIds)
                 _reportCombo.Items.Add(ReportService.All.First(r => r.Id == id).Title);
             _reportCombo.SelectedIndexChanged += (s, e) => SelectReport(MasterReportIds[_reportCombo.SelectedIndex]);
             reportContainer.Controls.Add(_reportCombo);
 
-            var periodContainer = new Panel { Width = 220, Height = 62 };
-            periodContainer.Controls.Add(new Label { Text = "Період:", Dock = DockStyle.Top, Height = 22, Font = new Font("Segoe UI", 9, FontStyle.Bold) });
-            _periodCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 216, Top = 26 };
+            var periodContainer = new Panel { Width = 240, Height = 74 };
+            periodContainer.Controls.Add(new Label { Text = "Період:", Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12, FontStyle.Bold) });
+            _periodCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 236, Top = 32 };
             _periodCombo.Items.AddRange(ReportService.PeriodNames.Cast<object>().ToArray());
             _periodCombo.SelectedIndexChanged += (s, e) => RefreshReport();
             periodContainer.Controls.Add(_periodCombo);
@@ -98,7 +101,7 @@ namespace JewelryStore.Forms.Master
             // ---------- Итоги: авто-высота, перенос строк, НЕ перекрывает таблицу ----------
             _summaryLabel = new Label
             {
-                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                Font = new Font("Segoe UI", 12, FontStyle.Bold),
                 ForeColor = Color.FromArgb(37, 99, 235),
                 AutoSize = true,
                 MaximumSize = new Size(1000, 0),   // перенос строк внутри этой ширины
@@ -120,11 +123,11 @@ namespace JewelryStore.Forms.Master
                 BorderStyle = BorderStyle.FixedSingle,
                 GridColor = Color.FromArgb(230, 230, 230),
                 EnableHeadersVisualStyles = false,
-                ColumnHeadersHeight = 36,
-                RowTemplate = { Height = 32 }
+                ColumnHeadersHeight = 44,
+                RowTemplate = { Height = 42 }
             };
             _grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(245, 247, 250);
-            _grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+            _grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 12, FontStyle.Bold);
             _root.Controls.Add(_grid, 0, 3);
         }
 

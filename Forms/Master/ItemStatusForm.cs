@@ -1,85 +1,34 @@
-﻿using System;
+﻿using JewelryStore.Printing;
+using System;
+using System.Collections.Generic;
 using System.Drawing;
-using System.Linq;
 using System.Windows.Forms;
-
 namespace JewelryStore.Forms.Master
 {
-    public class ItemStatusForm : MasterBaseForm
+    public class ItemStatusForm : MasterRepairWorkspace
     {
-        private readonly MasterRepository repository = new();
-        private readonly ListBox repairs = new() { Dock = DockStyle.Fill };
-        private readonly Label details = new() { Dock = DockStyle.Fill, AutoEllipsis = true };
-        private readonly Button advance = new() { AutoSize = true, Enabled = false };
-        private readonly ComboBox recipient = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
-        private readonly TextBox message = new() { Multiline = true, Dock = DockStyle.Fill, MaxLength = 1000, PlaceholderText = "Повідомлення щодо обраної заявки" };
-        private readonly Button send = new() { Text = "Надіслати повідомлення", AutoSize = true, Enabled = false };
-        private string query = "";
-
+        private readonly TextBox details = DetailsBox(), history = DetailsBox();
+        private readonly Button advance, note, send, label;
         public ItemStatusForm() : base("Статус прикраси")
         {
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 8 };
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
-            layout.Controls.Add(new Label { Text = "Статус ремонту — оберіть заявку", AutoSize = true, Font = new Font("Segoe UI", 13, FontStyle.Bold) }, 0, 0);
-            layout.Controls.Add(repairs, 0, 1);
-            layout.Controls.Add(details, 0, 2);
-            layout.Controls.Add(advance, 0, 3);
-            layout.Controls.Add(new Label { Text = "Зв’язок з адміністрацією", AutoSize = true, Font = new Font("Segoe UI", 11, FontStyle.Bold) }, 0, 4);
-            recipient.Items.AddRange(new[] { "Адміністратор", "Генеральний менеджер" });
-            recipient.SelectedIndex = 0;
-            layout.Controls.Add(recipient, 0, 5);
-            layout.Controls.Add(message, 0, 6);
-            layout.Controls.Add(send, 0, 7);
-            ContentPanel.Controls.Add(layout);
-            repairs.SelectedIndexChanged += (s, e) => UpdateSelection();
-            advance.Click += (s, e) => Run(() => {
-                if (repairs.SelectedItem is not MasterRepair r) return;
-                int next = Array.IndexOf(MasterRepository.Statuses, r.Status) + 1;
-                if (next <= 0 || next >= MasterRepository.Statuses.Length) return;
-                string status = MasterRepository.Statuses[next];
-                if (MessageBox.Show($"Змінити статус {r.Number} на «{status}»?", "Статус ремонту", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                repository.Advance(r, status);
-                Reload();
-                if (status == "Готово") MessageBox.Show("Готовність збережено. Сповіщення для адміністратора записано в базу.");
-            });
-            send.Click += (s, e) => Run(() => {
-                if (repairs.SelectedItem is not MasterRepair r) return;
-                repository.SendMessage(r.Id, recipient.SelectedIndex == 0 ? "Admin" : "GeneralManager", message.Text);
-                message.Clear();
-                MessageBox.Show("Повідомлення збережено в базі.");
-            });
-            Activated += (s, e) => Run(Reload);
-            Reload();
+            AddHeader("Статус прикраси", "Активні ремонти • послідовна зміна статусів • історія роботи"); AddFilters(statuses: new[] { "Не почато", "Прийнято в роботу", "В процесі" }); AddRow(CountLabel, SizeType.Absolute, 32); AddRow(Grid, SizeType.Percent, 49);
+            var tabs = new TabControl(); var d = new TabPage("Деталі заявки"); d.Controls.Add(details); tabs.TabPages.Add(d); var h = new TabPage("Історія дій та сповіщень"); h.Controls.Add(history); tabs.TabPages.Add(h); AddRow(tabs, SizeType.Percent, 51);
+            var b = Actions(); advance = Button("Наступний статус", () => Run(Advance), true); note = Button("Додати примітку", () => Run(() => { if (Selected is MasterRepair r) { var text = AskText("Робоча примітка"); if (text != null) { Repository.AddNote(r.Id, text); Reload(); } } })); send = Button("Написати адміну", () => Run(() => { if (Selected is MasterRepair r) { var text = AskText("Повідомлення адміністратору"); if (text != null) { Repository.SendMessage(r.Id, "Admin", text); Reload(); } } })); label = Button("Етикетка PDF", () => Run(() => { if (Selected is MasterRepair r) RepairLabelPdf.Save(r, this); })); b.Controls.AddRange(new Control[] { advance, note, send, label }); AddRow(b, SizeType.Absolute, 90); Start();
         }
-        private void Run(Action action)
+        protected override IEnumerable<MasterRepair> Scope(IEnumerable<MasterRepair> rows) => System.Linq.Enumerable.Where(rows, r => r.Active);
+        protected override void SelectionChanged()
         {
-            try { action(); } catch (Exception ex) { MessageBox.Show(ex.Message, "Помилка", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            var r = Selected; details.Text = r == null ? "Оберіть заявку." : Describe(r); Run(() => ShowHistory(history, r)); int i = r == null ? -1 : Array.IndexOf(MasterRepository.Statuses, r.Status); advance.Enabled = r != null && r.Active && r.Paid && i >= 0 && i < MasterRepository.Statuses.Length - 1; advance.Text = advance.Enabled ? (r!.Status switch { "Не почато" => "Прийняти виріб у роботу", "Прийнято в роботу" => "Розпочати ремонт", _ => "Завершити ремонт" }) : "Зміна статусу недоступна"; note.Enabled = r != null && r.Active && r.Paid && r.MasterId.HasValue; send.Enabled = r != null; label.Enabled = r != null && r.Paid;
         }
-        protected override void OnSearch(string value) { query = value; Run(Reload); }
-        private void Reload()
+        private string? AskText(string title)
         {
-            int? id = (repairs.SelectedItem as MasterRepair)?.Id;
-            var rows = repository.GetRepairs().Where(r => r.ToString().Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-            repairs.Items.Clear();
-            foreach (var r in rows) repairs.Items.Add(r);
-            if (id.HasValue) repairs.SelectedIndex = rows.FindIndex(r => r.Id == id.Value);
-            UpdateSelection();
+            using var dialog = new Form { Text = title, Font = Font, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(540, 250), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+            var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(12) }; t.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); t.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+            var input = new TextBox { Dock = DockStyle.Fill, Multiline = true, MaxLength = 1000, ScrollBars = ScrollBars.Vertical, PlaceholderText = "Введіть текст..." }; t.Controls.Add(input, 0, 0);
+            var buttons = Actions(); var ok = Button("Зберегти", () => { }, true); ok.DialogResult = DialogResult.OK; var cancel = Button("Скасувати", () => { }); cancel.DialogResult = DialogResult.Cancel; buttons.Controls.AddRange(new Control[] { ok, cancel }); t.Controls.Add(buttons, 0, 1); dialog.Controls.Add(t); dialog.CancelButton = cancel;
+            return dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(input.Text) ? input.Text.Trim() : null;
         }
-        private void UpdateSelection()
-        {
-            var r = repairs.SelectedItem as MasterRepair;
-            send.Enabled = r != null;
-            int next = r == null ? -1 : Array.IndexOf(MasterRepository.Statuses, r.Status) + 1;
-            advance.Enabled = next > 0 && next < MasterRepository.Statuses.Length;
-            advance.Text = advance.Enabled ? "Наступний статус: " + MasterRepository.Statuses[next] : "Змінити статус";
-            details.Text = r == null ? "Оберіть заявку зі списку." : $"{r.Number} | {r.Name}\nМатеріал: {r.Material}   Проба: {r.Fineness}\nРобота: {r.WorkType}\nНесправність: {r.Problem}\nТермін: {r.ReadyDate}\nСтатус адміністратора: {r.AdminStatus}";
-        }
+        public void OpenRepair(string number) { Reset(); OnSearch(number); }
+        private void Advance() { if (!advance.Enabled || Selected is not MasterRepair r) return; string next = MasterRepository.Statuses[Array.IndexOf(MasterRepository.Statuses, r.Status) + 1]; if (MessageBox.Show(this, (next == "Прийнято в роботу" ? $"Підтверджуєте, що фізично отримали промаркований виріб {r.Number} від адміністратора?" : $"{r.Number}: {next}?"), "Підтвердження", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return; Repository.Advance(r, next); Reload(); if (next == "Готово") MessageBox.Show(this, "Ремонт завершено. Сповіщення записано; виріб доступний у «Готові прикраси»."); }
     }
 }
