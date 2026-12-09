@@ -8,13 +8,22 @@ namespace JewelryStore.Forms.Master
 {
     public class MasterReportsForm : MasterBaseForm
     {
-        // Список отчётов, доступных мастеру. Пока один, но структура
-        // рассчитана на добавление новых (например, "Мої ремонти за період").
-        private static readonly string[] MasterReportIds = { "worktime" };
+        public static readonly (string Id, string Title)[] MasterReportMenuItems =
+        {
+            ("worktime", "Робочий час"),
+            ("repairs_completed", "Виконані ремонти"),
+            ("repairs_overdue", "Прострочені ремонти"),
+            ("repairs_new", "Нові заявки на ремонт")
+        };
+
+        // Якщо іншого відкритого вікна звітів ще немає — цей звіт відкриється при створенні
+        public static string? RequestedReportId;
+
+        private static readonly string[] MasterReportIds =
+            MasterReportMenuItems.Select(m => m.Id).ToArray();
 
         private ReportDefinition _reportDef = null!;
 
-        private ComboBox _reportCombo = null!;
         private ComboBox _periodCombo = null!;
         private Label _titleLabel = null!;
         private Label _descLabel = null!;
@@ -28,7 +37,35 @@ namespace JewelryStore.Forms.Master
         public MasterReportsForm() : base("Звіти")
         {
             BuildContent();
-            SelectReport(MasterReportIds[0]);
+
+            string initial = RequestedReportId != null && MasterReportIds.Contains(RequestedReportId)
+                ? RequestedReportId
+                : MasterReportIds[0];
+
+            RequestedReportId = null;
+
+            ShowReport(initial);
+        }
+
+        // Перемикає звіт у ВЖЕ відкритому вікні (викликається напряму з лівої панелі,
+        // без повторного відкриття вікна через Navigator).
+        public void ShowReport(string id)
+        {
+            if (!MasterReportIds.Contains(id))
+                return;
+
+            if (_reportDef != null && _reportDef.Id == id)
+                return;
+
+            _reportDef = ReportService.All.First(r => r.Id == id);
+
+            _titleLabel.Text = _reportDef.Title;
+            _descLabel.Text = _reportDef.Description;
+
+            if (_periodCombo.SelectedIndex != _reportDef.DefaultPeriod)
+                _periodCombo.SelectedIndex = _reportDef.DefaultPeriod;
+            else
+                RefreshReport();
         }
 
         private void BuildContent()
@@ -42,10 +79,10 @@ namespace JewelryStore.Forms.Master
                 BackColor = Color.White
             };
 
-            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));  // заголовок + PDF
-            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));  // фильтры (вибір звіту + період)
-            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));  // итоги (авто-высота!)
-            _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); // таблица — остальное место
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             ContentPanel.Controls.Add(_root);
 
@@ -76,16 +113,8 @@ namespace JewelryStore.Forms.Master
             head.Controls.Add(_titleLabel, 0, 0); head.Controls.Add(_descLabel, 0, 1); head.Controls.Add(pdfButton, 1, 0); head.SetRowSpan(pdfButton, 2); headerPanel.Controls.Add(head);
             _root.Controls.Add(headerPanel, 0, 0);
 
-            // ---------- Фильтры: вибір звіту + період ----------
+            // ---------- Фільтр: лише період ----------
             var filterPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 0, 0, 12) };
-
-            var reportContainer = new Panel { Width = 300, Height = 74, Margin = new Padding(0, 0, 20, 0) };
-            reportContainer.Controls.Add(new Label { Text = "Звіт:", Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12, FontStyle.Bold) });
-            _reportCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 296, Top = 32 };
-            foreach (var id in MasterReportIds)
-                _reportCombo.Items.Add(ReportService.All.First(r => r.Id == id).Title);
-            _reportCombo.SelectedIndexChanged += (s, e) => SelectReport(MasterReportIds[_reportCombo.SelectedIndex]);
-            reportContainer.Controls.Add(_reportCombo);
 
             var periodContainer = new Panel { Width = 240, Height = 74 };
             periodContainer.Controls.Add(new Label { Text = "Період:", Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12, FontStyle.Bold) });
@@ -94,17 +123,16 @@ namespace JewelryStore.Forms.Master
             _periodCombo.SelectedIndexChanged += (s, e) => RefreshReport();
             periodContainer.Controls.Add(_periodCombo);
 
-            filterPanel.Controls.Add(reportContainer);
             filterPanel.Controls.Add(periodContainer);
             _root.Controls.Add(filterPanel, 0, 1);
 
-            // ---------- Итоги: авто-высота, перенос строк, НЕ перекрывает таблицу ----------
+            // ---------- Итоги ----------
             _summaryLabel = new Label
             {
                 Font = new Font("Segoe UI", 12, FontStyle.Bold),
                 ForeColor = Color.FromArgb(37, 99, 235),
                 AutoSize = true,
-                MaximumSize = new Size(1000, 0),   // перенос строк внутри этой ширины
+                MaximumSize = new Size(1000, 0),
                 Margin = new Padding(0, 0, 0, 12)
             };
             _root.Controls.Add(_summaryLabel, 0, 2);
@@ -129,23 +157,6 @@ namespace JewelryStore.Forms.Master
             _grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(245, 247, 250);
             _grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 12, FontStyle.Bold);
             _root.Controls.Add(_grid, 0, 3);
-        }
-
-        private void SelectReport(string id)
-        {
-            _reportDef = ReportService.All.First(r => r.Id == id);
-
-            int index = Array.IndexOf(MasterReportIds, id);
-            if (_reportCombo.SelectedIndex != index)
-                _reportCombo.SelectedIndex = index;
-
-            _titleLabel.Text = _reportDef.Title;
-            _descLabel.Text = _reportDef.Description;
-
-            if (_periodCombo.SelectedIndex != _reportDef.DefaultPeriod)
-                _periodCombo.SelectedIndex = _reportDef.DefaultPeriod;
-            else
-                RefreshReport();
         }
 
         protected override void OnSearch(string query) => ApplySearch(query);
@@ -245,7 +256,7 @@ namespace JewelryStore.Forms.Master
 
             try
             {
-                ReportPdf.Create(dialog.FileName, _shownData);
+                ReceiptPdf.Create(dialog.FileName, _shownData);
                 Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
             }
             catch (Exception ex)
