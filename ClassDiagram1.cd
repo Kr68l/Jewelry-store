@@ -1,0 +1,377 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ClassDiagram MajorVersion="1" MinorVersion="1">
+  <Class Name="JewelryStore.Forms.Master.MasterBaseForm">
+    <Position X="4.75" Y="0.5" Width="1.5" />
+    <Members>
+      <Field Name="_menuPanel" Hidden="true" />
+      <Field Name="_searchBox" Hidden="true" />
+      <Field Name="_shiftDetailsLabel" Hidden="true" />
+      <Field Name="_shiftRefreshTimer" Hidden="true" />
+      <Field Name="_shiftTimeLabel" Hidden="true" />
+      <Property Name="ContentPanel" Hidden="true" />
+      <Field Name="exiting" Hidden="true" />
+      <Method Name="MasterBaseForm" Hidden="true" />
+    </Members>
+    <Compartments>
+      <Compartment Name="Fields" Collapsed="true" />
+      <Compartment Name="Properties" Collapsed="true" />
+    </Compartments>
+    <TypeIdentifier>
+      <HashCode>AAQAAAAAAQgAAAABAAABAAAEAAABAIAAAQIAAAAAAAA=</HashCode>
+      <FileName>Forms\Master\MasterBaseForm.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Forms.Master.MasterHomeForm">
+    <Position X="1.75" Y="5.75" Width="1.5" />
+    <Members>
+      <Method Name="ActionButton" Hidden="true" />
+      <Field Name="attention" Hidden="true" />
+      <Field Name="blue" Hidden="true" />
+      <Method Name="Columns" Hidden="true" />
+      <Field Name="counts" Hidden="true" />
+      <Field Name="estimates" Hidden="true" />
+      <Method Name="MasterHomeForm" Hidden="true" />
+      <Field Name="repository" Hidden="true" />
+      <Method Name="Section" Hidden="true" />
+      <Field Name="todayCounts" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>ABAAAAAACABCQAAABAAAAAABAAAAAAAAAAAAAIgAAgA=</HashCode>
+      <FileName>Forms\Master\MasterHomeForm.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Forms.Master.RepairEstimateForm">
+    <Position X="7" Y="2.75" Width="1.5" />
+    <Members>
+      <Method Name="Add" Hidden="true" />
+      <Method Name="BuildHistory" Hidden="true" />
+      <Method Name="BuildHistoryDetails" Hidden="true" />
+      <Method Name="BuildInterface" Hidden="true" />
+      <Method Name="BuildNewEstimate" Hidden="true" />
+      <Method Name="ConfigureCombo" Hidden="true" />
+      <Method Name="ConfigureHistoryGrid" Hidden="true" />
+      <Method Name="CreateFilter" Hidden="true" />
+      <Method Name="FillHistoryGrid" Hidden="true" />
+      <Method Name="GetSelectedEstimate" Hidden="true" />
+      <Method Name="Lock" Hidden="true" />
+      <Method Name="OnSearch" Hidden="true" />
+      <Method Name="RepairEstimateForm" Hidden="true" />
+      <Method Name="ResetHistoryFilters" Hidden="true" />
+      <Method Name="ResizeCards" Hidden="true" />
+      <Method Name="Run" Hidden="true" />
+      <Method Name="Section" Hidden="true" />
+      <Method Name="SelectCustomer" Hidden="true" />
+      <Method Name="StyleButton" Hidden="true" />
+    </Members>
+    <Compartments>
+      <Compartment Name="Fields" Collapsed="true" />
+    </Compartments>
+    <InheritanceLine Type="JewelryStore.Forms.Master.MasterBaseForm" FixedToPoint="true">
+      <Path>
+        <Point X="5.5" Y="2.117" />
+        <Point X="5.5" Y="2.492" />
+        <Point X="8.875" Y="2.492" />
+        <Point X="8.875" Y="4.209" />
+        <Point X="8.5" Y="4.209" />
+      </Path>
+    </InheritanceLine>
+    <TypeIdentifier>
+      <HashCode>EkKYBKANCQCAAJAoAFcAABImmqlFxAAgFSNkAMhgIAM=</HashCode>
+      <FileName>Forms\Master\RepairEstimateForm.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Forms.Master.MasterRepairWorkspace">
+    <Position X="7" Y="5.75" Width="1.5" />
+    <Members>
+      <Method Name="Actions" Hidden="true" />
+      <Method Name="AddFilters" Hidden="true" />
+      <Method Name="AddHandoverFilters" Hidden="true" />
+      <Method Name="AddHeader" Hidden="true" />
+      <Method Name="AddRow" Hidden="true" />
+      <Method Name="AfterFilter" Hidden="true" />
+      <Field Name="all" Hidden="true" />
+      <Property Name="AllRows" Hidden="true" />
+      <Field Name="Blue" Hidden="true" />
+      <Method Name="Button" Hidden="true" />
+      <Method Name="Changed" Hidden="true" />
+      <Method Name="Combo" Hidden="true" />
+      <Field Name="CountLabel" Hidden="true" />
+      <Field Name="dateField" Hidden="true" />
+      <Field Name="defaultDateField" Hidden="true" />
+      <Method Name="DetailsBox" Hidden="true" />
+      <Field Name="expanded" Hidden="true" />
+      <Method Name="Fill" Hidden="true" />
+      <Method Name="FillGrid" Hidden="true" />
+      <Field Name="Filtered" Hidden="true" />
+      <Field Name="fineness" Hidden="true" />
+      <Field Name="from" Hidden="true" />
+      <Field Name="Grid" Hidden="true" />
+      <Method Name="MasterRepairWorkspace" Hidden="true" />
+      <Field Name="material" Hidden="true" />
+      <Field Name="period" Hidden="true" />
+      <Field Name="Repository" Hidden="true" />
+      <Field Name="Root" Hidden="true" />
+      <Method Name="Run" Hidden="true" />
+      <Method Name="Scope" Hidden="true" />
+      <Field Name="search" Hidden="true" />
+      <Property Name="Selected" Hidden="true" />
+      <Method Name="SelectionChanged" Hidden="true" />
+      <Method Name="SelectQuickFilter" Hidden="true" />
+      <Method Name="SetOptions" Hidden="true" />
+      <Field Name="sort" Hidden="true" />
+      <Method Name="Start" Hidden="true" />
+      <Field Name="started" Hidden="true" />
+      <Field Name="status" Hidden="true" />
+      <Field Name="to" Hidden="true" />
+      <Field Name="type" Hidden="true" />
+      <Field Name="updating" Hidden="true" />
+      <Property Name="Updating" Hidden="true" />
+      <Field Name="urgency" Hidden="true" />
+      <Method Name="Value" Hidden="true" />
+      <Field Name="work" Hidden="true" />
+    </Members>
+    <Compartments>
+      <Compartment Name="Fields" Collapsed="true" />
+      <Compartment Name="Properties" Collapsed="true" />
+    </Compartments>
+    <TypeIdentifier>
+      <HashCode>BMQCQ0IIKDAABCogDAABIggEEAABCIAAHCJgUwDACAI=</HashCode>
+      <FileName>Forms\Master\MasterRepairWorkspace.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Forms.Master.ItemStatusForm">
+    <Position X="7" Y="8.25" Width="1.5" />
+    <Members>
+      <Field Name="advance" Hidden="true" />
+      <Method Name="AskText" Hidden="true" />
+      <Field Name="details" Hidden="true" />
+      <Field Name="history" Hidden="true" />
+      <Method Name="ItemStatusForm" Hidden="true" />
+      <Field Name="label" Hidden="true" />
+      <Field Name="note" Hidden="true" />
+      <Field Name="send" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AQgAAAAIAAAAQDAAAQAAEAAAAAAAAAAAAAAAYAAAAgA=</HashCode>
+      <FileName>Forms\Master\ItemStatusForm.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Forms.Master.GiveItemForm">
+    <Position X="1.5" Y="9.25" Width="1.5" />
+    <Members>
+      <Field Name="details" Hidden="true" />
+      <Method Name="GiveItemForm" Hidden="true" />
+      <Field Name="history" Hidden="true" />
+      <Field Name="label" Hidden="true" />
+      <Field Name="remind" Hidden="true" />
+      <Field Name="summary" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAADAAAQAAEAAAAAAAAAAAAAAAQQAAggA=</HashCode>
+      <FileName>Forms\Master\GiveItemForm.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Forms.Master.MasterReportsForm">
+    <Position X="1.5" Y="7.25" Width="1.5" />
+    <Members>
+      <Field Name="_currentData" Hidden="true" />
+      <Field Name="_descLabel" Hidden="true" />
+      <Field Name="_grid" Hidden="true" />
+      <Field Name="_periodCombo" Hidden="true" />
+      <Field Name="_reportCombo" Hidden="true" />
+      <Field Name="_reportDef" Hidden="true" />
+      <Field Name="_root" Hidden="true" />
+      <Field Name="_shownData" Hidden="true" />
+      <Field Name="_summaryLabel" Hidden="true" />
+      <Field Name="_titleLabel" Hidden="true" />
+      <Method Name="BuildContent" Hidden="true" />
+      <Method Name="FilteredCopy" Hidden="true" />
+      <Field Name="MasterReportIds" Hidden="true" />
+      <Method Name="MasterReportsForm" Hidden="true" />
+      <Method Name="OnSearch" Hidden="true" />
+      <Method Name="ShowData" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AABAAAIAAQAUAIAAEIEAEAAEBQAIACAAoAAAAABABAA=</HashCode>
+      <FileName>Forms\Master\MasterReportsForm.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Forms.Admin.CreateRepairOrderForm">
+    <Position X="1.5" Y="2.75" Width="1.5" />
+    <Members>
+      <Field Name="addCustomer" Hidden="true" />
+      <Field Name="allOrders" Hidden="true" />
+      <Method Name="BuildEstimates" Hidden="true" />
+      <Method Name="BuildNotices" Hidden="true" />
+      <Method Name="BuildOrders" Hidden="true" />
+      <Method Name="Buttons" Hidden="true" />
+      <Field Name="clients" Hidden="true" />
+      <Method Name="CreateRepairOrderForm" Hidden="true" />
+      <Field Name="customer" Hidden="true" />
+      <Field Name="dateFilter" Hidden="true" />
+      <Field Name="deliveryFilter" Hidden="true" />
+      <Field Name="details" Hidden="true" />
+      <Method Name="EditPhone" Hidden="true" />
+      <Field Name="estimates" Hidden="true" />
+      <Field Name="estimateSearch" Hidden="true" />
+      <Method Name="FillOptions" Hidden="true" />
+      <Method Name="FilterBox" Hidden="true" />
+      <Method Name="Grid" Hidden="true" />
+      <Field Name="label" Hidden="true" />
+      <Method Name="LoadCustomers" Hidden="true" />
+      <Method Name="MakeButton" Hidden="true" />
+      <Field Name="markRead" Hidden="true" />
+      <Field Name="masterFilter" Hidden="true" />
+      <Field Name="next" Hidden="true" />
+      <Field Name="noticeDetails" Hidden="true" />
+      <Field Name="notices" Hidden="true" />
+      <Method Name="OnSearchChanged" Hidden="true" />
+      <Field Name="orderCount" Hidden="true" />
+      <Field Name="orderDetails" Hidden="true" />
+      <Field Name="orderFrom" Hidden="true" />
+      <Field Name="orders" Hidden="true" />
+      <Field Name="orderSearch" Hidden="true" />
+      <Field Name="orderTo" Hidden="true" />
+      <Method Name="Page" Hidden="true" />
+      <Field Name="paid" Hidden="true" />
+      <Field Name="pay" Hidden="true" />
+      <Field Name="payment" Hidden="true" />
+      <Field Name="periodFilter" Hidden="true" />
+      <Field Name="pickup" Hidden="true" />
+      <Method Name="ReadOnlyDetails" Hidden="true" />
+      <Method Name="RegisterClient" Hidden="true" />
+      <Method Name="ReloadAll" Hidden="true" />
+      <Method Name="ResetOrderFilters" Hidden="true" />
+      <Method Name="Run" Hidden="true" />
+      <Method Name="SelectCustomerId" Hidden="true" />
+      <Method Name="SelectedOrder" Hidden="true" />
+      <Method Name="SelectOrder" Hidden="true" />
+      <Method Name="ShowEstimate" Hidden="true" />
+      <Method Name="ShowNotice" Hidden="true" />
+      <Method Name="ShowOrder" Hidden="true" />
+      <Field Name="tabs" Hidden="true" />
+      <Method Name="UpdatePay" Hidden="true" />
+      <Field Name="updatePhone" Hidden="true" />
+      <Field Name="updating" Hidden="true" />
+      <Field Name="updatingFilters" Hidden="true" />
+      <Field Name="workflow" Hidden="true" />
+    </Members>
+    <Compartments>
+      <Compartment Name="Fields" Collapsed="true" />
+    </Compartments>
+    <TypeIdentifier>
+      <HashCode>AAgAaiAPDARwERJwK0BABAioABEGIAFwAABCigMgoAM=</HashCode>
+      <FileName>Forms\Admin\CreateRepairOrderForm.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.MasterRepository">
+    <Position X="7" Y="11.25" Width="1.5" />
+    <Members>
+      <Method Name="AddHistory" Hidden="true" />
+      <Method Name="CheckRepair" Hidden="true" />
+      <Method Name="InsertNotice" Hidden="true" />
+      <Method Name="MasterRepository" Hidden="true" />
+      <Method Name="Now" Hidden="true" />
+      <Method Name="RequireMaster" Hidden="true" />
+      <Method Name="ValidateText" Hidden="true" />
+    </Members>
+    <Compartments>
+      <Compartment Name="Fields" Collapsed="true" />
+    </Compartments>
+    <TypeIdentifier>
+      <HashCode>CAAAAACIABAAACAEACAAAAAAgHAAAAAAAAACAAAMAAA=</HashCode>
+      <FileName>Data\MasterRepository.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.RepairEstimateRepository">
+    <Position X="1.5" Y="13.5" Width="1.5" />
+    <Members>
+      <Method Name="RepairEstimateRepository" Hidden="true" />
+      <Method Name="RequireMaster" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAIACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAA=</HashCode>
+      <FileName>Data\RepairEstimateRepository.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.AdminRepairRepository">
+    <Position X="1.5" Y="11.25" Width="1.5" />
+    <Members>
+      <Method Name="AdminRepairRepository" Hidden="true" />
+      <Field Name="EstimateFields" Hidden="true" />
+      <Method Name="ReadEstimate" Hidden="true" />
+      <Method Name="RequireAdmin" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAQAAIAAAAAAAAAAAAQAAAAAEAAABQAIAAJAAAAAA=</HashCode>
+      <FileName>Data\AdminRepairRepository.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.RepairEstimate" Collapsed="true">
+    <Position X="7" Y="14.75" Width="1.5" />
+    <TypeIdentifier>
+      <HashCode>AEgmAAIEBACAAAAEgGAAAACAgDAAAEAAQAAAIAAAAgA=</HashCode>
+      <FileName>Models\RepairEstimate.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Printing.RepairLabelPdf">
+    <Position X="1.5" Y="15.25" Width="1.5" />
+    <Members>
+      <Method Name="SaveCore" Hidden="true" />
+      <Method Name="Short" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAIAAAAAAAACAAAAAAAAIAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Printing\RepairLabelPdf.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Printing.RepairEstimatePdf">
+    <Position X="7" Y="15.5" Width="1.5" />
+    <TypeIdentifier>
+      <HashCode>AAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Printing\RepairEstimatePdf.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.RepairDocumentPrinter">
+    <Position X="1.5" Y="16.5" Width="1.5" />
+    <Members>
+      <Method Name="Add" Hidden="true" />
+      <Method Name="Money" Hidden="true" />
+      <Method Name="PrintDocumentLines" Hidden="true" />
+      <Method Name="Value" Hidden="true" />
+    </Members>
+    <NestedTypes>
+      <Class Name="JewelryStore.RepairDocumentPrinter.PrintLine" Collapsed="true">
+        <TypeIdentifier>
+          <NewMemberFileName>Printing\RepairDocumentPrinter.cs</NewMemberFileName>
+        </TypeIdentifier>
+      </Class>
+    </NestedTypes>
+    <TypeIdentifier>
+      <HashCode>AAIQAAAAAAAAAAAAAAAAAAAAACAAAACAAAAgAAAAgAA=</HashCode>
+      <FileName>Printing\RepairDocumentPrinter.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="JewelryStore.Database">
+    <Position X="4.5" Y="18.5" Width="1.5" />
+    <Members>
+      <Method Name="Count" Hidden="true" />
+      <Field Name="DbPath" Hidden="true" />
+      <Method Name="EnsureColumn" Hidden="true" />
+      <Method Name="Exec" Hidden="true" />
+      <Method Name="FixFineness" Hidden="true" />
+      <Field Name="initialized" Hidden="true" />
+      <Method Name="InsertAndGetId" Hidden="true" />
+      <Method Name="InsertDemoDelivery" Hidden="true" />
+      <Method Name="SeedBase" Hidden="true" />
+      <Method Name="SeedExtras" Hidden="true" />
+      <Method Name="SeedHistory" Hidden="true" />
+      <Method Name="SeedJewelry" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAgQAAAAABQAAQAAAAAAACQAAYAAARAQAAAAAAAAQAA=</HashCode>
+      <FileName>Data\Database.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Font Name="Segoe UI" Size="9" />
+</ClassDiagram>
