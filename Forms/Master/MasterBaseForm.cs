@@ -17,8 +17,11 @@ namespace JewelryStore.Forms.Master
         protected MasterBaseForm(string activeMenuItem)
         {
             Text = "JewelryStore — Майстер";
-            Width = 1200;
-            Height = 800;
+            Font = new Font("Segoe UI", 12);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            MinimumSize = new Size(1100, 760);
+            Width = 1280;
+            Height = 860;
             StartPosition = FormStartPosition.CenterScreen;
 
             // --- Шапка: заголовок + пошук (доступний на кожній сторінці) ---
@@ -31,8 +34,8 @@ namespace JewelryStore.Forms.Master
 
             var headerLabel = new Label
             {
-                Text = "Майстер з ремонту ▾",
-                Font = new Font("Segoe UI", 14, FontStyle.Bold),
+                Text = "Майстер з ремонту",
+                Font = new Font("Segoe UI", 18, FontStyle.Bold),
                 ForeColor = Color.FromArgb(37, 99, 235),
                 AutoSize = true,
                 Location = new Point(20, 15)
@@ -41,7 +44,7 @@ namespace JewelryStore.Forms.Master
             _searchBox = new TextBox
             {
                 PlaceholderText = "Пошук за назвою, № заявки, статусом...",
-                Location = new Point(300, 20),
+                Location = new Point(335, 20),
                 Width = 400
             };
             _searchBox.KeyDown += (s, e) =>
@@ -53,18 +56,20 @@ namespace JewelryStore.Forms.Master
                 }
             };
 
-            var searchButton = new Button { Text = "Пошук", Location = new Point(710, 19), Width = 90, Height = 27 };
+            var searchButton = new Button { Text = "Пошук", Location = new Point(745, 19), Width = 105, Height = 36 };
             searchButton.Click += (s, e) => OnSearch(_searchBox.Text.Trim());
 
             headerPanel.Controls.Add(headerLabel);
             headerPanel.Controls.Add(_searchBox);
             headerPanel.Controls.Add(searchButton);
+            bool useHeaderSearch = activeMenuItem == "Звіти";
+            _searchBox.Visible = searchButton.Visible = useHeaderSearch;
 
             // --- Бокове меню ---
             var sideMenu = new Panel
             {
                 Dock = DockStyle.Left,
-                Width = 220,
+                Width = 240,
                 BackColor = Color.FromArgb(245, 247, 250)
             };
 
@@ -79,25 +84,25 @@ namespace JewelryStore.Forms.Master
 
             AddMenuButton("Головна", activeMenuItem, () => Navigator.Open<MasterHomeForm>(this));
             AddMenuButton("Оцінка виробу", activeMenuItem, () => Navigator.Open<RepairEstimateForm>(this));
-            AddMenuButton("Готові прикраси", activeMenuItem, () => Navigator.Open<GiveItemForm>(this));
             AddMenuButton("Статус прикраси", activeMenuItem, () => Navigator.Open<ItemStatusForm>(this));
+            AddMenuButton("Готові прикраси", activeMenuItem, () => Navigator.Open<GiveItemForm>(this));
             AddMenuButton("Звіти", activeMenuItem, () => Navigator.Open<MasterReportsForm>(this));
 
             // --- Виджет зміни (внизу лівої панелі, як у адміна) ---
-            var shiftPanel = new Panel { Dock = DockStyle.Bottom, Height = 60, Padding = new Padding(12, 8, 8, 8) };
+            var shiftPanel = new Panel { Dock = DockStyle.Bottom, Height = 80, Padding = new Padding(12, 8, 8, 8) };
 
             var dot = new Label
             {
                 Text = "●",
                 ForeColor = Color.FromArgb(34, 197, 94),
-                Font = new Font("Segoe UI", 8),
+                Font = new Font("Segoe UI", 10),
                 AutoSize = true,
                 Location = new Point(0, 2)
             };
 
             _shiftTimeLabel = new Label
             {
-                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                Font = new Font("Segoe UI", 11, FontStyle.Bold),
                 ForeColor = Color.FromArgb(34, 197, 94),
                 AutoSize = true,
                 Location = new Point(16, 0)
@@ -105,10 +110,10 @@ namespace JewelryStore.Forms.Master
 
             _shiftDetailsLabel = new Label
             {
-                Font = new Font("Segoe UI", 8),
+                Font = new Font("Segoe UI", 10),
                 ForeColor = Color.Gray,
                 AutoSize = true,
-                Location = new Point(0, 22)
+                Location = new Point(0, 30)
             };
 
             shiftPanel.Controls.Add(dot);
@@ -149,8 +154,8 @@ namespace JewelryStore.Forms.Master
             var button = new Button
             {
                 Text = text,
-                Width = 200,
-                Height = 40,
+                Width = 220,
+                Height = 48,
                 TextAlign = ContentAlignment.MiddleLeft,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = text == activeMenuItem ? Color.FromArgb(219, 234, 254) : Color.Transparent,

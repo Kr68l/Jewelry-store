@@ -65,9 +65,10 @@ namespace JewelryStore
             using var cmd = db.CreateCommand(); cmd.CommandText = $"SELECT {EstimateFields} FROM RepairEstimates WHERE RepairId IS NULL AND Status='Очікує оформлення' ORDER BY Id DESC";
             using var r = cmd.ExecuteReader(); var list = new List<RepairEstimate>(); while (r.Read()) list.Add(ReadEstimate(r)); return list;
         }
-        public int AcceptPayment(int estimateId, int clientId, bool paymentConfirmed)
+        public int AcceptPayment(int estimateId, int clientId, bool paymentConfirmed, bool itemReceived)
         {
             if (!paymentConfirmed) throw new ArgumentException("Підтвердьте отримання оплати.");
+            if (!itemReceived) throw new ArgumentException("Підтвердьте фактичне отримання виробу від клієнта.");
             using var db = Database.OpenConnection(); using var tx = db.BeginTransaction(); RequireAdmin(db, tx);
             using var cmd = db.CreateCommand(); cmd.Transaction = tx;
             void P(string key, object? value) => cmd.Parameters.AddWithValue(key, value ?? DBNull.Value);
@@ -83,10 +84,10 @@ namespace JewelryStore
                 if (!e.ClientId.HasValue && !string.IsNullOrWhiteSpace(e.Phone) && AdminRepository.NormalizePhone(e.Phone) != AdminRepository.NormalizePhone(r.GetString(1))) throw new InvalidOperationException("Телефон клієнта не збігається з оцінкою. Перевірте дані.");
             }
             cmd.Parameters.Clear();
-            cmd.CommandText = @"INSERT INTO Repairs (ClientId,JewelryName,Problem,ReceivedDate,Status,Cost,PurchaseId,PurchaseSource,ItemType,Material,Fineness,WorkType,Notes,EstimatedReadyAt,PaidAt,PaymentStatus,AmountKop,MasterStatus,PaidByUserId)
-                VALUES (@client,@item,@problem,@received,'Прийнято',@cost,@purchase,@source,@type,@material,@fine,@work,@notes,@ready,@paid,'Оплачено',@kop,'Не почато',@admin); SELECT last_insert_rowid();";
+            cmd.CommandText = @"INSERT INTO Repairs (ClientId,JewelryName,Problem,ReceivedDate,Status,Cost,PurchaseId,PurchaseSource,ItemType,Material,Fineness,WorkType,Notes,EstimatedReadyAt,PaidAt,PaymentStatus,AmountKop,MasterStatus,PaidByUserId,AssignedMasterId)
+                VALUES (@client,@item,@problem,@received,'Прийнято',@cost,@purchase,@source,@type,@material,@fine,@work,@notes,@ready,@paid,'Оплачено',@kop,'Не почато',@admin,@master); SELECT last_insert_rowid();";
             string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            P("@client", clientId); P("@item", e.ItemName); P("@problem", e.Problem); P("@received", e.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)); P("@cost", (double)e.Amount); P("@purchase", e.PurchaseId); P("@source", e.PurchaseSource); P("@type", e.ItemType); P("@material", e.Material); P("@fine", e.Fineness); P("@work", e.Work); P("@notes", $"Оцінка {e.Number}; майстер: {e.MasterName}\nВага, г: {e.Weight}\nСтан: {e.Condition}\n{e.Notes}"); P("@ready", e.ReadyAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)); P("@paid", now); P("@kop", decimal.ToInt64(e.Amount * 100)); P("@admin", CurrentSession.UserId);
+            P("@client", clientId); P("@item", e.ItemName); P("@problem", e.Problem); P("@received", now); P("@cost", (double)e.Amount); P("@purchase", e.PurchaseId); P("@source", e.PurchaseSource); P("@type", e.ItemType); P("@material", e.Material); P("@fine", e.Fineness); P("@work", e.Work); P("@notes", $"Оцінка {e.Number}; майстер: {e.MasterName}\nВага, г: {e.Weight}\nСтан: {e.Condition}\n{e.Notes}"); P("@ready", e.ReadyAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)); P("@paid", now); P("@kop", decimal.ToInt64(e.Amount * 100)); P("@admin", CurrentSession.UserId); P("@master", e.MasterId);
             int id = Convert.ToInt32(cmd.ExecuteScalar());
             cmd.Parameters.Clear(); cmd.CommandText = "UPDATE RepairEstimates SET RepairId=@repair,Status='Оформлено' WHERE Id=@estimate AND RepairId IS NULL AND Status='Очікує оформлення'"; P("@repair", id); P("@estimate", estimateId);
             if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Оцінку вже оформлено."); tx.Commit(); return id;
@@ -94,7 +95,7 @@ namespace JewelryStore
         public List<AdminRepairState> States()
         {
             using var db = Database.OpenConnection(); RequireAdmin(db); using var cmd = db.CreateCommand();
-            cmd.CommandText = "SELECT Id,MasterStatus,Status,PaymentStatus FROM Repairs"; using var r = cmd.ExecuteReader(); var list = new List<AdminRepairState>(); while (r.Read()) list.Add(new AdminRepairState(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3))); return list;
+            cmd.CommandText = "SELECT Id,MasterStatus,Status,PaymentStatus,COALESCE(MasterCompletedAt,''),COALESCE(IssuedAt,''),COALESCE((SELECT printf('ОЦ-%06d',e.Id) FROM RepairEstimates e WHERE e.RepairId=Repairs.Id),'') FROM Repairs"; using var r = cmd.ExecuteReader(); var list = new List<AdminRepairState>(); while (r.Read()) list.Add(new AdminRepairState(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3)) { CompletedAt = r.GetString(4), IssuedAt = r.GetString(5), EstimateNumber = r.GetString(6) }); return list;
         }
         public void Advance(int id, string current)
         {
@@ -115,6 +116,11 @@ namespace JewelryStore
             using var db = Database.OpenConnection(); RequireAdmin(db); using var cmd = db.CreateCommand(); cmd.CommandText = "UPDATE RepairNotifications SET ReadAt=CURRENT_TIMESTAMP WHERE Id=@id AND RecipientRole='Admin' AND ReadAt IS NULL"; cmd.Parameters.AddWithValue("@id", id); cmd.ExecuteNonQuery();
         }
     }
-    public sealed record AdminRepairState(int Id, string MasterStatus, string Status, string PaymentStatus);
+    public sealed record AdminRepairState(int Id, string MasterStatus, string Status, string PaymentStatus)
+    {
+        public string CompletedAt { get; init; } = "";
+        public string IssuedAt { get; init; } = "";
+        public string EstimateNumber { get; init; } = "";
+    }
     public sealed record AdminRepairNotice(int Id, int RepairId, string SenderName, string SenderRole, string Message, string CreatedAt, bool Read);
 }
