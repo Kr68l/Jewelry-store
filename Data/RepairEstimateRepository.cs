@@ -8,22 +8,6 @@ namespace JewelryStore
 {
     public sealed class RepairEstimateRepository
     {
-        public RepairEstimateRepository()
-        {
-            AdminRepository.EnsureSchema();
-            using var db = Database.OpenConnection();
-            using var cmd = db.CreateCommand();
-            cmd.CommandText = @"CREATE TABLE IF NOT EXISTS RepairEstimates (
-                Id INTEGER PRIMARY KEY AUTOINCREMENT, MasterId INTEGER NOT NULL REFERENCES Users(Id),
-                MasterName TEXT NOT NULL, ClientId INTEGER REFERENCES Clients(Id), ClientName TEXT NOT NULL,
-                Phone TEXT NOT NULL, PurchaseId INTEGER, PurchaseSource TEXT NOT NULL,
-                ItemName TEXT NOT NULL, ItemType TEXT NOT NULL, Material TEXT NOT NULL, Fineness TEXT NOT NULL,
-                Weight TEXT NOT NULL, ItemCondition TEXT NOT NULL, Problem TEXT NOT NULL, Work TEXT NOT NULL,
-                Notes TEXT NOT NULL, AmountKop INTEGER NOT NULL CHECK(AmountKop > 0), ReadyAt TEXT NOT NULL,
-                CreatedAt TEXT NOT NULL, Status TEXT NOT NULL DEFAULT 'Очікує оформлення',
-                RepairId INTEGER UNIQUE REFERENCES Repairs(Id));";
-            cmd.ExecuteNonQuery();
-        }
         private static string RequireMaster(SqliteConnection db, SqliteTransaction? tx = null)
         {
             using var cmd = db.CreateCommand(); cmd.Transaction = tx;

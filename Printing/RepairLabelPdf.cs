@@ -1,11 +1,12 @@
-﻿using System;
-using System.Windows.Forms;
+﻿using QuestPDF.Drawing.Exceptions;
 using QuestPDF.Fluent;
+using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using System;
+using System.Windows.Forms;
 
 namespace JewelryStore.Printing
 {
-    // One label layout for both roles. No customer contacts or prices.
     public static class RepairLabelPdf
     {
         public static void Save(RepairOrderRecord repair, string estimateNumber, IWin32Window owner)
@@ -25,10 +26,11 @@ namespace JewelryStore.Printing
                 repair.WorkType, MasterRepair.DateLabel(repair.ReadyDate), repair.EstimateNumber, owner);
         }
 
-        private static string Short(string? text, int length)
+        private static string Clean(string? text)
         {
-            var value = string.IsNullOrWhiteSpace(text) ? "—" : string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            return value.Length > length ? value[..(length - 1)] + "…" : value;
+            return string.IsNullOrWhiteSpace(text)
+                ? "—"
+                : string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         }
 
         private static void SaveCore(string number, string type, string name, string material,
@@ -45,23 +47,53 @@ namespace JewelryStore.Printing
             };
             if (dialog.ShowDialog(owner) != DialogResult.OK) return;
             QuestPDF.Settings.License = LicenseType.Community;
-            Document.Create(doc => doc.Page(page =>
+
+            byte[] BuildPdf(bool extended) => Document.Create(doc => doc.Page(page =>
             {
-                page.Size(50, 30, Unit.Millimetre);
+                if (extended)
+                {
+                    page.ContinuousSize(50, Unit.Millimetre);
+                    page.MinSize(new PageSize(50 * 72f / 25.4f, 30 * 72f / 25.4f));
+                }
+                else
+                {
+                    page.MinSize(new PageSize(50 * 72f / 25.4f, 30 * 72f / 25.4f));
+                    page.MaxSize(new PageSize(50 * 72f / 25.4f, 60 * 72f / 25.4f));
+                }
+
                 page.Margin(2, Unit.Millimetre);
                 page.DefaultTextStyle(t => t.FontSize(7));
-                page.Content().ScaleToFit().Column(c =>
+                page.Content().ShowEntire().Column(c =>
                 {
+                    c.Spacing(1);
                     c.Item().AlignCenter().Text("JEWELRYSTORE").FontSize(6);
-                    c.Item().AlignCenter().Text(number).FontSize(14).Bold();
+                    c.Item().AlignCenter().Text(Clean(number)).FontSize(14).Bold();
                     c.Item().PaddingVertical(1).LineHorizontal(0.5f);
-                    c.Item().Text(Short(string.IsNullOrWhiteSpace(type) ? name : type, 26)).Bold();
-                    c.Item().Text(Short(material, 16) + " · " + Short(fineness, 8));
-                    c.Item().Text("Робота: " + Short(work, 24));
-                    c.Item().Text("Термін: " + deadline);
-                    if (!string.IsNullOrWhiteSpace(estimate)) c.Item().Text("Оцінка: " + estimate).FontSize(6);
+                    c.Item().Text(Clean(string.IsNullOrWhiteSpace(type) ? name : type)).Bold();
+                    c.Item().Text(Clean(material) + " · " + Clean(fineness));
+                    c.Item().Text("Робота: " + Clean(work));
+                    c.Item().Text("Термін: " + Clean(deadline));
+                    if (!string.IsNullOrWhiteSpace(estimate))
+                        c.Item().Text("Оцінка: " + Clean(estimate)).FontSize(6);
                 });
-            })).GeneratePdf(dialog.FileName);
+            })).GeneratePdf();
+
+            byte[] pdf;
+            try
+            {
+                pdf = BuildPdf(false);
+            }
+            catch (DocumentLayoutException)
+            {
+                var answer = MessageBox.Show(owner,
+                    "Вміст не поміщається на етикетці заввишки 60 мм. " +
+                    "Зберегти довшу етикетку без скорочення тексту?",
+                    "Розмір етикетки", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (answer != DialogResult.Yes) return;
+                pdf = BuildPdf(true);
+            }
+
+            System.IO.File.WriteAllBytes(dialog.FileName, pdf);
         }
     }
 }

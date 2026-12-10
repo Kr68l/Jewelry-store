@@ -20,7 +20,7 @@ namespace JewelryStore.Forms.Admin
         private readonly CheckBox paid = new() { Text = "Підтверджую отримання повної погодженої суми та виробу від клієнта", AutoSize = true };
         private readonly DataGridView orders = Grid();
         private readonly TextBox orderDetails = ReadOnlyDetails();
-        private readonly Button next = new(), pickup = new(), payment = new(), label = new();
+        private readonly Button next = new(), pickup = new(), payment = new(), label = new(), openClient = new();
         private readonly TextBox orderSearch = new() { Dock = DockStyle.Fill, PlaceholderText = "№ заявки, № оцінки, ПІБ, телефон або виріб..." };
         private readonly ComboBox masterFilter = new(), deliveryFilter = new(), periodFilter = new(), dateFilter = new();
         private readonly DateTimePicker orderFrom = new() { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddMonths(-1), Width = 135 };
@@ -39,7 +39,7 @@ namespace JewelryStore.Forms.Admin
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 55)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 }; top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135));
             top.Controls.Add(new Label { Text = "Ремонт виробів", Font = new Font("Segoe UI", 18, FontStyle.Bold), ForeColor = textColor, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-            top.Controls.Add(MakeButton(new Button(), "Оновити", () => Run(ReloadAll)), 1, 0); root.Controls.Add(top, 0, 0); root.Controls.Add(tabs, 0, 1); contentHost.Controls.Add(root);
+            top.Controls.Add(MakeButton(new Button(), "Оновити", ReloadAll), 1, 0); root.Controls.Add(top, 0, 0); root.Controls.Add(tabs, 0, 1); contentHost.Controls.Add(root);
             BuildEstimates(); BuildOrders(); BuildNotices();
             estimateSearch.TextChanged += (s, e) => Run(ReloadEstimates);
             estimates.SelectedIndexChanged += (s, e) => { if (!updating) Run(ShowEstimate); };
@@ -88,12 +88,18 @@ namespace JewelryStore.Forms.Admin
             var dates = Buttons(); dates.Controls.Add(new Label { Text = "Від", AutoSize = true, Margin = new Padding(3, 8, 3, 3) }); dates.Controls.Add(orderFrom); dates.Controls.Add(new Label { Text = "До", AutoSize = true, Margin = new Padding(8, 8, 3, 3) }); dates.Controls.Add(orderTo); dates.Visible = false; t.Controls.Add(dates, 0, 2);
             var counter = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 }; counter.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); counter.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 165)); counter.Controls.Add(orderCount, 0, 0); counter.Controls.Add(MakeButton(new Button(), "Скинути фільтри", ResetOrderFilters), 1, 0); t.Controls.Add(counter, 0, 3);
             foreach (var x in new[] { "№ заявки", "Клієнт", "Виріб", "Сума, грн", "Робота майстра", "Статус видачі", "Дата прийняття" }) orders.Columns.Add("c" + orders.Columns.Count, x);
+            orders.Columns[1].ToolTipText = "Двічі натисніть на клієнта, щоб відкрити його в розділі «Покупці».";
+            orders.CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex >= 0 && e.ColumnIndex == 1 && orders.Rows[e.RowIndex].Tag is OrderRow row)
+                    Run(() => OpenRepairClient(row.Order.ClientId));
+            };
             orders.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
             orders.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
             orders.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
             orders.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             t.Controls.Add(orders, 0, 4); t.Controls.Add(orderDetails, 0, 5);
-            var b = Buttons(); b.Controls.Add(MakeButton(next, "Наступна дія", Advance, true)); b.Controls.Add(MakeButton(pickup, "Квитанція PDF", () => Export(false))); b.Controls.Add(MakeButton(payment, "Оплата PDF", () => Export(true))); b.Controls.Add(MakeButton(label, "Етикетка PDF", ExportLabel)); t.Controls.Add(b, 0, 6);
+            var b = Buttons(); b.Controls.Add(MakeButton(next, "Наступна дія", Advance, true)); b.Controls.Add(MakeButton(pickup, "Квитанція PDF", () => Export(false))); b.Controls.Add(MakeButton(payment, "Оплата PDF", () => Export(true))); b.Controls.Add(MakeButton(label, "Етикетка PDF", ExportLabel)); b.Controls.Add(MakeButton(openClient, "Картка клієнта", () => { if (SelectedOrder() is OrderRow row) OpenRepairClient(row.Order.ClientId); })); t.Controls.Add(b, 0, 6);
             orderSearch.TextChanged += (s, e) => ApplyOrderFilters();
             masterFilter.SelectedIndexChanged += (s, e) => ApplyOrderFilters();
             deliveryFilter.SelectedIndexChanged += (s, e) => ApplyOrderFilters();
@@ -227,7 +233,7 @@ namespace JewelryStore.Forms.Admin
                     int i = orders.Rows.Add(r.OrderNumber, r.ClientName, r.JewelryName, r.Amount.ToString("N2"), state.MasterStatus, state.Status, r.ReceivedAt == DateTime.MinValue ? "Не вказано" : r.ReceivedAt.ToString("dd.MM.yyyy")); orders.Rows[i].Tag = x;
                 }
                 orders.ClearSelection(); orders.CurrentCell = null; if (id.HasValue) SelectOrder(id.Value);
-                orderCount.Text = invalid ? "Некоректний діапазон дат." : $"Знайдено заявок: {orders.Rows.Count} з {allOrders.Count}";
+                orderCount.Text = invalid ? "Некоректний діапазон дат." : $"Знайдено заявок: {orders.Rows.Count} з {allOrders.Count} · Двічі натисніть на клієнта";
             }
             finally { updating = false; }
             ShowOrder();
@@ -235,9 +241,14 @@ namespace JewelryStore.Forms.Admin
         private sealed record OrderRow(RepairOrderRecord Order, AdminRepairState State);
         private OrderRow? SelectedOrder() => orders.CurrentRow?.Tag as OrderRow;
         private void SelectOrder(int id) { foreach (DataGridViewRow row in orders.Rows) if (row.Tag is OrderRow r && r.Order.Id == id) { orders.CurrentCell = row.Cells[0]; row.Selected = true; return; } }
+        private void OpenRepairClient(int clientId)
+        {
+            Navigator.Open<find_people>(this, page => page.OpenClientById(clientId));
+        }
         private void ShowOrder()
         {
-            var row = SelectedOrder(); var r = row?.Order; var s = row?.State; orderDetails.Text = r == null ? "Оберіть заявку." : $"{r.OrderNumber} | {r.ClientName}\r\nТелефон: {r.ClientPhone}\r\n{r.JewelryName} | {r.Material} | Проба: {r.Fineness}\r\nРоботи: {r.WorkType}\r\nОплата: {r.PaymentStatus} | {r.Amount:N2} грн\r\n{r.Notes}";
+            var row = SelectedOrder();
+            openClient.Enabled = row != null; var r = row?.Order; var s = row?.State; orderDetails.Text = r == null ? "Оберіть заявку." : $"{r.OrderNumber} | {r.ClientName}\r\nТелефон: {r.ClientPhone}\r\n{r.JewelryName} | {r.Material} | Проба: {r.Fineness}\r\nРоботи: {r.WorkType}\r\nОплата: {r.PaymentStatus} | {r.Amount:N2} грн\r\n{r.Notes}";
             string action = s?.Status switch { "Прийнято" => "Отримано від майстра", "Отримано від майстра" => "Клієнта повідомлено", "Клієнта повідомлено" => "Видано клієнту", _ => "Наступна дія" }; next.Text = action; next.Enabled = s != null && s.MasterStatus == "Готово" && s.PaymentStatus == "Оплачено" && action != "Наступна дія"; pickup.Enabled = r != null && r.EstimatedReadyAt != DateTime.MinValue; payment.Enabled = r != null && r.PaymentStatus == "Оплачено" && r.PaidAt != DateTime.MinValue; label.Enabled = r != null && s != null && s.PaymentStatus == "Оплачено" && s.Status != "Скасовано"; if (!next.Enabled) { next.Text = "Дія недоступна"; next.BackColor = Color.Gainsboro; next.ForeColor = Color.DimGray; } else { next.BackColor = accent; next.ForeColor = Color.White; }
         }
         private void Advance() { var row = SelectedOrder(); if (row == null || !next.Enabled) return; if (MessageBox.Show(this, $"{row.Order.OrderNumber}: {next.Text}?", "Підтвердження", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return; workflow.Advance(row.Order.Id, row.State.Status); ReloadOrders(); }

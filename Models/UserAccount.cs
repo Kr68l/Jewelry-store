@@ -6,7 +6,6 @@ namespace JewelryStore.Models
     {
         Admin,
         Master
-        // GeneralManager — добавим как третью роль позже
     }
 
     public class UserAccount

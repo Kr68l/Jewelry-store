@@ -12,13 +12,36 @@ namespace JewelryStore.Forms.Auth
     {
         private readonly TextBox _loginBox = new() { Left = 150, Top = 80, Width = 220 };
         private readonly TextBox _passwordBox = new() { Left = 150, Top = 120, Width = 220, UseSystemPasswordChar = true };
-        private readonly Label _errorLabel = new() { Left = 150, Top = 160, Width = 300, ForeColor = Color.Red, AutoSize = true };
+        private readonly Label _errorLabel = new() { Left = 40, Top = 158, Width = 400, Height = 48, ForeColor = Color.Red };
+        private int failures;
+        private DateTime blockedUntil = DateTime.MinValue;
+
+        private bool CanAttempt()
+        {
+            if (DateTime.UtcNow < blockedUntil)
+            {
+                _errorLabel.Text = "Забагато спроб. Спробуйте через " + Math.Ceiling((blockedUntil - DateTime.UtcNow).TotalSeconds) + " с.";
+                return false;
+            }
+            return true;
+        }
+        private void FailedAttempt()
+        {
+            failures++;
+            _errorLabel.Text = "Невірний логін або пароль";
+            if (failures >= 5)
+            {
+                blockedUntil = DateTime.UtcNow.AddSeconds(30);
+                failures = 0;
+                _errorLabel.Text = "Забагато спроб. Спробуйте через 30 с.";
+            }
+            _passwordBox.Clear();
+        }
 
         public LoginForm()
         {
             Text = "JewelryStore — Вхід";
-            Width = 420;
-            Height = 260;
+            ClientSize = new Size(480, 265);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -29,15 +52,15 @@ namespace JewelryStore.Forms.Auth
             Controls.Add(_passwordBox);
             Controls.Add(_errorLabel);
 
-            var loginButton = new Button { Text = "Увійти", Left = 150, Top = 190, Width = 100 };
+            var loginButton = new Button { Text = "Увійти", Left = 180, Top = 215, Width = 120, Height = 32 };
             loginButton.Click += OnLoginClick;
             Controls.Add(loginButton);
-
             AcceptButton = loginButton;
         }
 
         private void OnLoginClick(object? sender, EventArgs e)
         {
+            if (!CanAttempt()) return;
             UserAccount? user;
             try
             {
@@ -51,12 +74,24 @@ namespace JewelryStore.Forms.Auth
 
             if (user == null)
             {
-                _errorLabel.Text = "Невірний логін або пароль";
+                FailedAttempt();
                 return;
             }
 
+            failures = 0;
+            blockedUntil = DateTime.MinValue;
+            _passwordBox.Clear();
             CurrentSession.UserId = user.Id;
-            ShiftTracker.Start();   // безопасно вызывать один раз за запуск, для любой роли
+            try
+            {
+                ShiftTracker.Start();
+            }
+            catch (Exception ex)
+            {
+                CurrentSession.UserId = 0;
+                _errorLabel.Text = "Не вдалося зареєструвати зміну: " + ex.Message;
+                return;
+            }
 
             Form? homeForm = user.Role switch
             {

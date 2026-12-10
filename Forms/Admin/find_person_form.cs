@@ -28,6 +28,7 @@ namespace JewelryStore.Forms.Admin
         private readonly Button detailsButton = new();
 
         private bool resetting;
+        private int? repairClientId;
 
         public find_people() : base(selectedMenuIndex: 1)
         {
@@ -39,7 +40,23 @@ namespace JewelryStore.Forms.Admin
             Font = new Font("Segoe UI", 9F);
 
             BuildInterface();
+            idBox.TextChanged += (s, e) => { if (!resetting) repairClientId = null; };
             ClearResults();
+        }
+
+        // Called by the repair page, including when this window is already cached.
+        internal void OpenClientById(int clientId)
+        {
+            if (clientId <= 0) throw new ArgumentOutOfRangeException(nameof(clientId));
+            ClearFilters();
+            resetting = true;
+            try
+            {
+                idBox.Text = clientId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                repairClientId = clientId;
+            }
+            finally { resetting = false; }
+            SearchClients();
         }
 
         private void BuildInterface()
@@ -442,7 +459,11 @@ namespace JewelryStore.Forms.Admin
                 if (email.Length > 0 && !Contains(c.Email, email))
                     return false;
 
-                if (id.Length > 0 && !c.Id.ToString().Contains(id))
+                if (repairClientId.HasValue)
+                {
+                    if (c.Id != repairClientId.Value) return false;
+                }
+                else if (id.Length > 0 && !c.Id.ToString().Contains(id))
                     return false;
 
                 if (dateFrom.Checked &&
@@ -522,6 +543,13 @@ namespace JewelryStore.Forms.Admin
                 "За заданими параметрами клієнтів не знайдено.";
 
             emptyLabel.Visible = clients.Count == 0;
+
+            if (repairClientId.HasValue && peopleGrid.Rows.Count == 1)
+            {
+                peopleGrid.CurrentCell = peopleGrid.Rows[0].Cells[0];
+                peopleGrid.Rows[0].Selected = true;
+                detailsButton.Enabled = true;
+            }
         }
 
         private void AddCustomer()
@@ -572,6 +600,7 @@ namespace JewelryStore.Forms.Admin
 
         private void ClearFilters()
         {
+            repairClientId = null;
             resetting = true;
 
             quickSearch.Clear();

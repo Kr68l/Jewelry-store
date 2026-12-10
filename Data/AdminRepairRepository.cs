@@ -10,23 +10,9 @@ namespace JewelryStore
     {
         public AdminRepairRepository()
         {
-            _ = new RepairEstimateRepository();
-            _ = new MasterRepository();
-            using var db = Database.OpenConnection();
-            RequireAdmin(db);
-            using var tx = db.BeginTransaction();
-            using var cmd = db.CreateCommand(); cmd.Transaction = tx;
-            cmd.CommandText = "PRAGMA table_info(Repairs)";
-            var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using (var rd = cmd.ExecuteReader()) while (rd.Read()) columns.Add(rd.GetString(1));
-            foreach (var column in new[] { "PaidByUserId", "ReceivedFromMasterBy", "ReceivedFromMasterAt", "ClientNotifiedBy", "ClientNotifiedAt", "IssuedBy", "IssuedAt" })
-            {
-                if (columns.Contains(column)) continue;
-                cmd.CommandText = $"ALTER TABLE Repairs ADD COLUMN {column} {(column.EndsWith("At") ? "TEXT" : "INTEGER")}";
-                cmd.ExecuteNonQuery();
-            }
-            tx.Commit();
+            using (var db = Database.OpenConnection()) RequireAdmin(db);
         }
+
         private static void RequireAdmin(SqliteConnection db, SqliteTransaction? tx = null)
         {
             using var cmd = db.CreateCommand(); cmd.Transaction = tx;
@@ -89,7 +75,7 @@ namespace JewelryStore
             string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             P("@client", clientId); P("@item", e.ItemName); P("@problem", e.Problem); P("@received", now); P("@cost", (double)e.Amount); P("@purchase", e.PurchaseId); P("@source", e.PurchaseSource); P("@type", e.ItemType); P("@material", e.Material); P("@fine", e.Fineness); P("@work", e.Work); P("@notes", $"Оцінка {e.Number}; майстер: {e.MasterName}\nВага, г: {e.Weight}\nСтан: {e.Condition}\n{e.Notes}"); P("@ready", e.ReadyAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)); P("@paid", now); P("@kop", decimal.ToInt64(e.Amount * 100)); P("@admin", CurrentSession.UserId); P("@master", e.MasterId);
             int id = Convert.ToInt32(cmd.ExecuteScalar());
-            cmd.Parameters.Clear(); cmd.CommandText = "UPDATE RepairEstimates SET RepairId=@repair,Status='Оформлено' WHERE Id=@estimate AND RepairId IS NULL AND Status='Очікує оформлення'"; P("@repair", id); P("@estimate", estimateId);
+            cmd.Parameters.Clear(); cmd.CommandText = "UPDATE RepairEstimates SET RepairId=@repair,ClientId=@client,Status='Оформлено' WHERE Id=@estimate AND RepairId IS NULL AND Status='Очікує оформлення'"; P("@repair", id); P("@estimate", estimateId); P("@client", clientId);
             if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Оцінку вже оформлено."); tx.Commit(); return id;
         }
         public List<AdminRepairState> States()

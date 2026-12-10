@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using JewelryStore.Models;
@@ -10,7 +9,7 @@ namespace JewelryStore.Data
     {
         private const int SaltSize = 16;
         private const int HashSize = 32;
-        private const int Iterations = 210000;
+        private const int Iterations = 600000;
         private const string HashPrefix = "PBKDF2$";
 
         public static UserAccount? TryLogin(string login, string password)
@@ -39,40 +38,35 @@ namespace JewelryStore.Data
 
             reader.Close();
 
-            // Проверяем пароль: поддерживаются и старые,
-            // и уже хешированные пароли.
-            if (!VerifyPassword(password, savedPassword))
+            if (!Enum.TryParse<UserRole>(role, out var userRole) || !Enum.IsDefined(userRole) ||
+                !VerifyPassword(password, savedPassword))
                 return null;
 
-            // Если пароль ещё хранится открытым текстом,
-            // сразу заменяем его хешем.
-            if (!IsHashed(savedPassword))
+            // Upgrade old valid hashes without requiring the user to reset their password.
+            if (NeedsUpgrade(savedPassword))
             {
-                string newHash = HashPassword(password);
-
-                using var updateCommand = connection.CreateCommand();
-                updateCommand.CommandText = @"
-                    UPDATE Users
-                    SET Password = @newPassword
-                    WHERE Id = @id AND Password = @oldPassword";
-
-                updateCommand.Parameters.AddWithValue("@newPassword", newHash);
-                updateCommand.Parameters.AddWithValue("@id", id);
-                updateCommand.Parameters.AddWithValue("@oldPassword", savedPassword);
-
-                updateCommand.ExecuteNonQuery();
+                using var update = connection.CreateCommand();
+                update.CommandText = "UPDATE Users SET Password=@new WHERE Id=@id AND Password=@old";
+                update.Parameters.AddWithValue("@new", HashPassword(password));
+                update.Parameters.AddWithValue("@id", id);
+                update.Parameters.AddWithValue("@old", savedPassword);
+                if (update.ExecuteNonQuery() != 1) return null;
             }
 
             return new UserAccount
             {
                 Id = id,
                 Login = savedLogin,
-                Password = IsHashed(savedPassword)
-                    ? savedPassword
-                    : HashPassword(password),
-                Role = Enum.Parse<UserRole>(role),
+                Role = userRole,
                 DisplayName = displayName
             };
+        }
+
+        private static bool NeedsUpgrade(string saved)
+        {
+            if (!IsHashed(saved)) return true;
+            string[] parts = saved.Split('$');
+            return parts.Length == 4 && int.TryParse(parts[1], out int count) && count < Iterations;
         }
 
         // Создаёт таблицу Users, переносит старые пароли

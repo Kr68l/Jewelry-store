@@ -17,38 +17,8 @@ namespace JewelryStore
             return digits;
         }
 
-        public AdminRepository() { EnsureSchema(); }
-
-        public static void EnsureSchema()
-        {
-            Database.Initialize();
-            using var db = Database.OpenConnection();
-            using var tx = db.BeginTransaction();
-            AddColumn(db, tx, "Repairs", "PurchaseId", "INTEGER");
-            AddColumn(db, tx, "Repairs", "PurchaseSource", "TEXT NOT NULL DEFAULT ''");
-            AddColumn(db, tx, "Repairs", "ItemType", "TEXT NOT NULL DEFAULT ''");
-            AddColumn(db, tx, "Repairs", "Material", "TEXT NOT NULL DEFAULT ''");
-            AddColumn(db, tx, "Repairs", "Fineness", "TEXT NOT NULL DEFAULT ''");
-            AddColumn(db, tx, "Repairs", "WorkType", "TEXT NOT NULL DEFAULT ''");
-            AddColumn(db, tx, "Repairs", "Notes", "TEXT NOT NULL DEFAULT ''");
-            AddColumn(db, tx, "Repairs", "EstimatedReadyAt", "TEXT");
-            AddColumn(db, tx, "Repairs", "PaidAt", "TEXT");
-            AddColumn(db, tx, "Repairs", "PaymentStatus", "TEXT NOT NULL DEFAULT 'Не вказано'");
-            AddColumn(db, tx, "Repairs", "AmountKop", "INTEGER");
-            tx.Commit();
-        }
-
-        private static void AddColumn(SqliteConnection db, SqliteTransaction tx, string table, string column, string definition)
-        {
-            using var cmd = db.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = $"PRAGMA table_info({table})";
-            using (var rd = cmd.ExecuteReader())
-                while (rd.Read())
-                    if (string.Equals(rd.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return;
-            cmd.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition}";
-            cmd.ExecuteNonQuery();
-        }
+        // Compatibility entry point; schema preparation is owned by DatabaseInitializer.
+        public static void EnsureSchema() => DatabaseInitializer.Initialize();
 
         private static DateTime ReadDate(object value) => DateTime.TryParse(Convert.ToString(value), CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : DateTime.MinValue;
         private static string Date(DateTime value) => value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);

@@ -195,7 +195,7 @@ namespace JewelryStore
                 return;
             }
 
-            string digits = DemoJewelryRepository.NormalizePhone(phone);
+            string digits = AdminRepository.NormalizePhone(phone);
 
             if (digits.Length < 9 || digits.Length > 15)
             {

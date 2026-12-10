@@ -10,6 +10,8 @@ namespace JewelryStore
         private static bool started;
         private static bool ended;
         private static long shiftId = -1;
+        private static int shiftUserId;
+        internal static long ActiveShiftId => started && !ended ? shiftId : -1;
         private static long earlierTodaySeconds;
         private static System.Windows.Forms.Timer? heartbeat;
 
@@ -22,72 +24,73 @@ namespace JewelryStore
         // Всего за сегодня: прошлые сессии + текущая
         public static TimeSpan TodayTotal => TimeSpan.FromSeconds(earlierTodaySeconds) + Elapsed;
 
-        // Безопасно вызывать много раз: смена запускается только один раз
+        // Старые смены сохраняются без владельца; новые связаны с Users.
+        internal static void EnsureSchema()
+        {
+            using var db = Database.OpenConnection();
+            using var tx = db.BeginTransaction();
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = @"CREATE TABLE IF NOT EXISTS WorkShifts (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                UserId INTEGER NOT NULL REFERENCES Users(Id),
+                StartedAt TEXT NOT NULL, LastSeen TEXT NOT NULL, EndedAt TEXT)";
+            cmd.ExecuteNonQuery();
+            cmd.CommandText = "PRAGMA table_info(WorkShifts)";
+            bool hasUser = false;
+            using (var r = cmd.ExecuteReader())
+                while (r.Read())
+                    if (string.Equals(r.GetString(1), "UserId", StringComparison.OrdinalIgnoreCase))
+                        hasUser = true;
+            if (!hasUser)
+            {
+                cmd.CommandText = "ALTER TABLE WorkShifts ADD COLUMN UserId INTEGER REFERENCES Users(Id)";
+                cmd.ExecuteNonQuery();
+            }
+            cmd.CommandText = @"CREATE INDEX IF NOT EXISTS IX_WorkShifts_User_Start ON WorkShifts(UserId, StartedAt);
+                CREATE TRIGGER IF NOT EXISTS TR_WorkShifts_RequireUser_Insert
+                BEFORE INSERT ON WorkShifts WHEN NEW.UserId IS NULL
+                BEGIN SELECT RAISE(ABORT, 'WorkShifts.UserId is required'); END;
+                CREATE TRIGGER IF NOT EXISTS TR_WorkShifts_RequireUser_Update
+                BEFORE UPDATE OF UserId ON WorkShifts WHEN NEW.UserId IS NULL
+                BEGIN SELECT RAISE(ABORT, 'WorkShifts.UserId is required'); END;";
+            cmd.ExecuteNonQuery();
+            tx.Commit();
+        }
+
         public static void Start()
         {
-            if (started)
+            if (started || CurrentSession.UserId <= 0)
                 return;
 
-            started = true;
+            shiftUserId = CurrentSession.UserId;
             StartedAt = DateTime.Now;
-
-            try
+            using (var db = Database.OpenConnection())
+            using (var tx = db.BeginTransaction())
+            using (var cmd = db.CreateCommand())
             {
-                Database.Initialize();
-
-                using var connection = Database.OpenConnection();
-
-                using (var create = connection.CreateCommand())
-                {
-                    create.CommandText = @"
-                        CREATE TABLE IF NOT EXISTS WorkShifts (
-                            Id        INTEGER PRIMARY KEY AUTOINCREMENT,
-                            StartedAt TEXT NOT NULL,
-                            LastSeen  TEXT NOT NULL,
-                            EndedAt   TEXT
-                        )";
-
-                    create.ExecuteNonQuery();
-                }
-
-                using (var insert = connection.CreateCommand())
-                {
-                    insert.CommandText = @"
-                        INSERT INTO WorkShifts (StartedAt, LastSeen) VALUES (@now, @now);
-                        SELECT last_insert_rowid();";
-
-                    insert.Parameters.AddWithValue("@now", Stamp(StartedAt));
-
-                    shiftId = Convert.ToInt64(insert.ExecuteScalar());
-                }
-
-                // Сколько админ уже отработал сегодня в предыдущих сессиях
-                using (var sum = connection.CreateCommand())
-                {
-                    sum.CommandText = @"
-                        SELECT COALESCE(SUM(CAST(
-                            (julianday(COALESCE(EndedAt, LastSeen)) - julianday(StartedAt)) * 86400
-                            AS INTEGER)), 0)
-                        FROM WorkShifts
-                        WHERE substr(StartedAt, 1, 10) = @day AND Id <> @id";
-
-                    sum.Parameters.AddWithValue("@day", StartedAt.ToString("yyyy-MM-dd"));
-                    sum.Parameters.AddWithValue("@id", shiftId);
-
-                    earlierTodaySeconds = Convert.ToInt64(sum.ExecuteScalar());
-                }
+                cmd.Transaction = tx;
+                cmd.CommandText = @"INSERT INTO WorkShifts (UserId, StartedAt, LastSeen)
+                    VALUES (@user, @now, @now); SELECT last_insert_rowid();";
+                cmd.Parameters.AddWithValue("@user", shiftUserId);
+                cmd.Parameters.AddWithValue("@now", Stamp(StartedAt));
+                long newId = Convert.ToInt64(cmd.ExecuteScalar());
+                cmd.Parameters.Clear();
+                cmd.CommandText = @"SELECT COALESCE(SUM(MAX(0, ROUND(
+                    (julianday(COALESCE(EndedAt, LastSeen)) - julianday(StartedAt)) * 86400))), 0)
+                    FROM WorkShifts WHERE UserId=@user AND substr(StartedAt,1,10)=@day AND Id<>@id";
+                cmd.Parameters.AddWithValue("@user", shiftUserId);
+                cmd.Parameters.AddWithValue("@day", StartedAt.ToString("yyyy-MM-dd"));
+                cmd.Parameters.AddWithValue("@id", newId);
+                earlierTodaySeconds = Convert.ToInt64(cmd.ExecuteScalar());
+                tx.Commit();
+                shiftId = newId;
             }
-            catch
-            {
-                // Если база недоступна, таймер всё равно работает в памяти
-                shiftId = -1;
-            }
-
-            // Раз в минуту отмечаем, что смена ещё идёт (на случай аварийного закрытия)
+            started = true;
+            ended = false;
             heartbeat = new System.Windows.Forms.Timer { Interval = 60_000 };
             heartbeat.Tick += (s, e) => Save(false);
             heartbeat.Start();
-
             Application.ApplicationExit += (s, e) => End();
         }
 
@@ -114,11 +117,12 @@ namespace JewelryStore
                 using var command = connection.CreateCommand();
 
                 command.CommandText = finish
-                    ? "UPDATE WorkShifts SET LastSeen = @now, EndedAt = @now WHERE Id = @id"
-                    : "UPDATE WorkShifts SET LastSeen = @now WHERE Id = @id";
+                    ? "UPDATE WorkShifts SET LastSeen = @now, EndedAt = @now WHERE Id = @id AND UserId = @user AND EndedAt IS NULL"
+                    : "UPDATE WorkShifts SET LastSeen = @now WHERE Id = @id AND UserId = @user AND EndedAt IS NULL";
 
                 command.Parameters.AddWithValue("@now", Stamp(DateTime.Now));
                 command.Parameters.AddWithValue("@id", shiftId);
+                command.Parameters.AddWithValue("@user", shiftUserId);
 
                 command.ExecuteNonQuery();
             }

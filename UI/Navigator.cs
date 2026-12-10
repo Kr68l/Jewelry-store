@@ -5,9 +5,7 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 
 namespace JewelryStore
-{
-    // Переключение между окнами приложения
-    public static class Navigator
+{    public static class Navigator
     {
         private static readonly Dictionary<Type, Form> forms = new();
 
@@ -42,11 +40,14 @@ namespace JewelryStore
             }
         }
 
-        public static void Open<T>(Form current)
+        public static void Open<T>(Form current, Action<T>? prepare = null)
             where T : Form, new()
         {
-            if (current is T)
+            if (current is T same)
+            {
+                prepare?.Invoke(same);
                 return;
+            }
 
             try
             {
@@ -60,6 +61,8 @@ namespace JewelryStore
                     next = new T();
                     Register(next);
                 }
+
+                prepare?.Invoke((T)next);
 
                 next.StartPosition = FormStartPosition.Manual;
                 next.Location = current.Location;

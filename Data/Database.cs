@@ -8,21 +8,28 @@ namespace JewelryStore
 {
     public static class Database
     {
-        private static readonly string DbPath =
-            Path.Combine(AppContext.BaseDirectory, "jewelrystore.db");
+        private static string DbPath => DatabaseStorage.DatabasePath;
 
         private static bool initialized;
 
         public static SqliteConnection OpenConnection()
         {
-            var connection = new SqliteConnection($"Data Source={DbPath}");
-            connection.Open();
-
-            using var pragma = connection.CreateCommand();
-            pragma.CommandText = "PRAGMA foreign_keys = ON;";
-            pragma.ExecuteNonQuery();
-
-            return connection;
+            var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = DbPath,
+                ForeignKeys = true,
+                DefaultTimeout = 10
+            }.ToString());
+            try
+            {
+                connection.Open();
+                return connection;
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
         }
 
         // Создаёт таблицы и заполняет их демо-данными, если они пустые
@@ -638,33 +645,7 @@ namespace JewelryStore
                 InsertDemoDelivery(connection, tx);
             }
 
-            if (Count(connection, tx, "Repairs") == 0)
-            {
-                var repairs = new (int Client, string Item, string Problem,
-                    int Days, string Status, int Cost)[]
-                {
-                    (1001, "Каблучка «Аврора»", "Зміна розміру", 12, "В роботі", 450),
-                    (1003, "Сережки «Перлина»", "Заміна застібки", 6, "Прийнято", 0),
-                    (1005, "Каблучка «Північна зірка»", "Заміна закрепки каменю", 20, "Готово", 1200),
-                    (1002, "Браслет «Мілан»", "Ремонт замка", 35, "Видано", 300),
-                    (1008, "Підвіска «Серце»", "Полірування та чистка", 1, "Прийнято", 0)
-                };
-
-                foreach (var r in repairs)
-                {
-                    Exec(connection, tx, @"
-                        INSERT INTO Repairs
-                            (ClientId, JewelryName, Problem, ReceivedDate, Status, Cost)
-                        VALUES
-                            (@client, @item, @problem, @date, @status, @cost)",
-                        ("@client", r.Client),
-                        ("@item", r.Item),
-                        ("@problem", r.Problem),
-                        ("@date", today.AddDays(-r.Days).ToString("yyyy-MM-dd")),
-                        ("@status", r.Status),
-                        ("@cost", r.Cost));
-                }
-            }
+            // Repair orders are created by the estimate/payment workflow, not by demo seeding.
 
             if (Count(connection, tx, "MissingRequests") == 0)
             {

@@ -251,15 +251,15 @@ namespace JewelryStore
 
         private static ReportData BuildSales(ReportQuery q)
         {
-            string article = FilterIndex(q, 0) > 0
+            string? article = FilterIndex(q, 0) > 0
                 ? FilterValue(q, 0).Split(' ')[0]
                 : null;
 
-            string material = FilterIndex(q, 1) > 0
+            string? material = FilterIndex(q, 1) > 0
                 ? FilterValue(q, 1)
                 : null;
 
-            object fineness = null;
+            object? fineness = null;
 
             if (FilterIndex(q, 2) > 0 &&
                 int.TryParse(FilterValue(q, 2), out int parsedFineness))
@@ -492,7 +492,7 @@ namespace JewelryStore
 
         private static ReportData BuildStock(ReportQuery q)
         {
-            string type = FilterIndex(q, 0) > 0
+            string? type = FilterIndex(q, 0) > 0
                 ? FilterValue(q, 0)
                 : null;
 
@@ -627,7 +627,7 @@ namespace JewelryStore
 
         private static ReportData BuildDeliveries(ReportQuery q)
         {
-            string docNumber = FilterIndex(q, 0) > 0
+            string? docNumber = FilterIndex(q, 0) > 0
                 ? FilterValue(q, 0)
                 : null;
 
@@ -742,7 +742,7 @@ namespace JewelryStore
 
         private static ReportData BuildRepairs(ReportQuery q)
         {
-            string status = FilterIndex(q, 0) > 0 ? FilterValue(q, 0) : null;
+            string? status = FilterIndex(q, 0) > 0 ? FilterValue(q, 0) : null;
 
             var rows = Select(@"
                 SELECT r.Id, r.ReceivedDate, c.FullName,
@@ -1004,11 +1004,12 @@ namespace JewelryStore
         {
             var rows = Select(@"
                 SELECT Id, StartedAt, COALESCE(EndedAt, LastSeen),
-                       (EndedAt IS NULL), (SELECT MAX(Id) FROM WorkShifts)
+                       (EndedAt IS NULL), @active
                 FROM WorkShifts
-                WHERE substr(StartedAt, 1, 10) BETWEEN @from AND @to
+                WHERE UserId = @user AND substr(StartedAt, 1, 10) BETWEEN @from AND @to
                 ORDER BY StartedAt",
-                ("@from", D(from)), ("@to", D(to)));
+                ("@from", D(from)), ("@to", D(to)),
+                ("@user", CurrentSession.UserId), ("@active", ShiftTracker.ActiveShiftId));
 
             var days = new Dictionary<DateTime, WorkDay>();
 
@@ -1018,7 +1019,7 @@ namespace JewelryStore
                     !TryStamp(S(r[2]), out DateTime end))
                     continue;
 
-                bool running = I(r[3]) == 1 && I(r[0]) == I(r[4]);
+                bool running = I(r[3]) == 1 && Convert.ToInt64(r[0]) == Convert.ToInt64(r[4]);
 
                 if (running)
                     end = DateTime.Now;
