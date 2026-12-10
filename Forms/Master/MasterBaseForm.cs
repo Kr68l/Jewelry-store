@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -13,6 +14,10 @@ namespace JewelryStore.Forms.Master
         private readonly Label _shiftTimeLabel;
         private readonly Label _shiftDetailsLabel;
         private readonly System.Windows.Forms.Timer _shiftRefreshTimer;
+
+        private readonly List<Button> _reportSubButtons = new();
+        private Button? _reportsToggleButton;
+        private bool _reportsExpanded;
 
         protected MasterBaseForm(string activeMenuItem)
         {
@@ -86,7 +91,7 @@ namespace JewelryStore.Forms.Master
             AddMenuButton("Оцінка виробу", activeMenuItem, () => Navigator.Open<RepairEstimateForm>(this));
             AddMenuButton("Статус прикраси", activeMenuItem, () => Navigator.Open<ItemStatusForm>(this));
             AddMenuButton("Готові прикраси", activeMenuItem, () => Navigator.Open<GiveItemForm>(this));
-            AddMenuButton("Звіти", activeMenuItem, () => Navigator.Open<MasterReportsForm>(this));
+            AddReportsMenu(activeMenuItem);
 
             // --- Виджет зміни (внизу лівої панелі, як у адміна) ---
             var shiftPanel = new Panel { Dock = DockStyle.Bottom, Height = 80, Padding = new Padding(12, 8, 8, 8) };
@@ -172,5 +177,68 @@ namespace JewelryStore.Forms.Master
             _menuPanel.Controls.Add(button);
         }
 
+        private void AddReportsMenu(string activeMenuItem)
+        {
+            _reportsExpanded = activeMenuItem == "Звіти";
+
+            _reportsToggleButton = new Button
+            {
+                Text = "Звіти  " + (_reportsExpanded ? "▴" : "▾"),
+                Width = 220,
+                Height = 48,
+                TextAlign = ContentAlignment.MiddleLeft,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = _reportsExpanded ? Color.FromArgb(219, 234, 254) : Color.Transparent,
+                Margin = new Padding(10, 2, 10, 2)
+            };
+            _reportsToggleButton.FlatAppearance.BorderSize = 0;
+            _reportsToggleButton.Click += (s, e) => ToggleReportsMenu();
+            _menuPanel.Controls.Add(_reportsToggleButton);
+
+            foreach (var (id, title) in MasterReportsForm.MasterReportMenuItems)
+            {
+                var sub = new Button
+                {
+                    Text = "    " + title,
+                    Width = 220,
+                    Height = 40,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.Transparent,
+                    ForeColor = Color.FromArgb(90, 90, 90),
+                    Font = new Font("Segoe UI", 10.5f),
+                    Margin = new Padding(10, 1, 10, 1),
+                    Visible = _reportsExpanded
+                };
+                sub.FlatAppearance.BorderSize = 0;
+                sub.Click += (s, e) =>
+                {
+                    // Якщо ми ВЖЕ у вікні звітів — перемикаємо звіт напряму в ньому,
+                    // без повторного відкриття через Navigator (інакше, якщо вікно вже
+                    // активне, нічого не відбувається — фокус і так на ньому).
+                    if (this is MasterReportsForm reportsForm)
+                    {
+                        reportsForm.ShowReport(id);
+                    }
+                    else
+                    {
+                        MasterReportsForm.RequestedReportId = id;
+                        Navigator.Open<MasterReportsForm>(this);
+                    }
+                };
+                _menuPanel.Controls.Add(sub);
+                _reportSubButtons.Add(sub);
+            }
+        }
+
+        private void ToggleReportsMenu()
+        {
+            _reportsExpanded = !_reportsExpanded;
+
+            foreach (var button in _reportSubButtons)
+                button.Visible = _reportsExpanded;
+
+            _reportsToggleButton!.Text = "Звіти  " + (_reportsExpanded ? "▴" : "▾");
+        }
     }
 }

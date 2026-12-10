@@ -85,6 +85,18 @@ namespace JewelryStore
                 },
                 BuildRepairs),
 
+            new ReportDefinition("repairs_completed", "Ремонт", "Виконані ремонти",
+                "Кількість ремонтів, завершених майстром за обраний період.",
+                true, 2, new List<ReportFilter>(), BuildRepairsCompletedMaster),
+
+            new ReportDefinition("repairs_overdue", "Ремонт", "Прострочені ремонти",
+                "Ремонти, у яких минув плановий термін готовності, а статус ще не «Готово».",
+                true, 2, new List<ReportFilter>(), BuildRepairsOverdueMaster),
+
+            new ReportDefinition("repairs_new", "Ремонт", "Нові заявки на ремонт",
+                "Кількість заявок на ремонт, що надійшли за обраний період.",
+                true, 2, new List<ReportFilter>(), BuildRepairsNewMaster),
+
             new ReportDefinition("worktime", "Робочий час", "Робочий час і зарплата",
                 "Ваші відпрацьовані зміни, години та орієнтовна зарплата.",
                 true, 2, new List<ReportFilter>(), BuildWorkTime)
@@ -725,7 +737,7 @@ namespace JewelryStore
         }
 
         // =====================================================
-        // РЕМОНТ
+        // РЕМОНТ (старий відомчий звіт за Status/ClientId)
         // =====================================================
 
         private static ReportData BuildRepairs(ReportQuery q)
@@ -777,6 +789,196 @@ namespace JewelryStore
             data.Summary.Add(("Готові до видачі",
                 rows.Count(r => S(r[5]) == "Готово").ToString()));
             data.Summary.Add(("Вартість ремонту", $"{N(cost)} грн"));
+
+            return data;
+        }
+
+        // =====================================================
+        // РЕМОНТ (реальний воркфлоу майстра: MasterRepository)
+        // =====================================================
+
+        // Той самий критерій видимості заявок, що і в MasterRepository:
+        // "своя" заявка або ще нічия (без призначеного майстра).
+        private const string RepairOwner =
+            "COALESCE(AssignedMasterId,(SELECT MasterId FROM RepairEstimates e WHERE e.RepairId=Repairs.Id))";
+
+        private const string RepairScope =
+            "(" + RepairOwner + " = @user OR " + RepairOwner + " IS NULL)";
+
+        private const string RepairActiveWhere =
+            "Status <> 'Скасовано' AND PaymentStatus = 'Оплачено' AND " + RepairScope;
+
+        private static ReportData BuildRepairsCompletedMaster(ReportQuery q)
+        {
+            var ps = new (string, object?)[]
+            {
+                ("@from", D(q.From)),
+                ("@to", D(q.To)),
+                ("@user", CurrentSession.UserId)
+            };
+
+            var rows = Select($@"
+                SELECT Id,
+                       COALESCE((SELECT FullName FROM Clients c WHERE c.Id = Repairs.ClientId), ''),
+                       JewelryName, COALESCE(ItemType, ''), ReceivedDate, MasterCompletedAt
+                FROM Repairs
+                WHERE MasterStatus = 'Готово'
+                  AND MasterCompletedAt IS NOT NULL
+                  AND substr(MasterCompletedAt, 1, 10) BETWEEN @from AND @to
+                  AND {RepairActiveWhere}
+                ORDER BY MasterCompletedAt DESC", ps);
+
+            var data = new ReportData
+            {
+                Title = "Виконані ремонти",
+                Subtitle = $"Період завершення ремонту: {q.PeriodText}"
+            };
+
+            data.AddColumn("№", 0.6f);
+            data.AddColumn("Клієнт", 2.2f);
+            data.AddColumn("Виріб", 2.4f);
+            data.AddColumn("Тип", 1.2f);
+            data.AddColumn("Прийнято", 1.3f);
+            data.AddColumn("Завершено", 1.3f);
+            data.AddColumn("Термін, дн.", 1.1f, true);
+
+            int totalDays = 0;
+            int counted = 0;
+
+            foreach (var r in rows)
+            {
+                string received = S(r[4]);
+                string completed = S(r[5]);
+                string term = "—";
+
+                if (TryStamp(received, out DateTime rd) && TryStamp(completed, out DateTime cd))
+                {
+                    int days = Math.Max(0, (cd.Date - rd.Date).Days);
+                    term = days.ToString();
+                    totalDays += days;
+                    counted++;
+                }
+
+                data.Rows.Add(new[]
+                {
+                    I(r[0]).ToString(), S(r[1]), S(r[2]), S(r[3]),
+                    Dt(received), Dt(completed), term
+                });
+            }
+
+            data.Summary.Add(("Виконано ремонтів", rows.Count.ToString()));
+
+            if (counted > 0)
+                data.Summary.Add(("Середній термін виконання, дн.", (totalDays / counted).ToString()));
+
+            return data;
+        }
+
+        private static ReportData BuildRepairsOverdueMaster(ReportQuery q)
+        {
+            var ps = new (string, object?)[]
+            {
+                ("@from", D(q.From)),
+                ("@to", D(q.To)),
+                ("@today", D(DateTime.Today)),
+                ("@user", CurrentSession.UserId)
+            };
+
+            var rows = Select($@"
+                SELECT Id,
+                       COALESCE((SELECT FullName FROM Clients c WHERE c.Id = Repairs.ClientId), ''),
+                       JewelryName, COALESCE(ItemType, ''), ReceivedDate, EstimatedReadyAt, MasterStatus
+                FROM Repairs
+                WHERE MasterStatus <> 'Готово'
+                  AND EstimatedReadyAt IS NOT NULL AND EstimatedReadyAt <> ''
+                  AND substr(EstimatedReadyAt, 1, 10) < @today
+                  AND substr(EstimatedReadyAt, 1, 10) BETWEEN @from AND @to
+                  AND {RepairActiveWhere}
+                ORDER BY EstimatedReadyAt", ps);
+
+            var data = new ReportData
+            {
+                Title = "Прострочені ремонти",
+                Subtitle = $"Плановий термін готовності у періоді: {q.PeriodText}",
+                Note = "Прострочений — якщо плановий термін готовності вже минув, а ремонт ще не позначено «Готово»."
+            };
+
+            data.AddColumn("№", 0.6f);
+            data.AddColumn("Клієнт", 2f);
+            data.AddColumn("Виріб", 2.2f);
+            data.AddColumn("Тип", 1.2f);
+            data.AddColumn("Прийнято", 1.2f);
+            data.AddColumn("Планова дата", 1.3f);
+            data.AddColumn("Прострочення, дн.", 1.4f, true);
+            data.AddColumn("Статус", 1.3f);
+
+            int totalOverdueDays = 0;
+
+            foreach (var r in rows)
+            {
+                string due = S(r[5]);
+                int overdueDays = 0;
+
+                if (TryStamp(due, out DateTime dueDate))
+                    overdueDays = Math.Max(0, (DateTime.Today - dueDate.Date).Days);
+
+                totalOverdueDays += overdueDays;
+
+                data.Rows.Add(new[]
+                {
+                    I(r[0]).ToString(), S(r[1]), S(r[2]), S(r[3]),
+                    Dt(S(r[4])), Dt(due), overdueDays.ToString(), S(r[6])
+                });
+            }
+
+            data.Summary.Add(("Прострочених ремонтів", rows.Count.ToString()));
+
+            if (rows.Count > 0)
+                data.Summary.Add(("Середнє прострочення, дн.", (totalOverdueDays / rows.Count).ToString()));
+
+            return data;
+        }
+
+        private static ReportData BuildRepairsNewMaster(ReportQuery q)
+        {
+            var ps = new (string, object?)[]
+            {
+                ("@from", D(q.From)),
+                ("@to", D(q.To)),
+                ("@user", CurrentSession.UserId)
+            };
+
+            var rows = Select($@"
+                SELECT Id,
+                       COALESCE((SELECT FullName FROM Clients c WHERE c.Id = Repairs.ClientId), ''),
+                       JewelryName, COALESCE(ItemType, ''), ReceivedDate, MasterStatus
+                FROM Repairs
+                WHERE substr(ReceivedDate, 1, 10) BETWEEN @from AND @to
+                  AND {RepairActiveWhere}
+                ORDER BY ReceivedDate DESC", ps);
+
+            var data = new ReportData
+            {
+                Title = "Нові заявки на ремонт",
+                Subtitle = $"Період надходження: {q.PeriodText}"
+            };
+
+            data.AddColumn("№", 0.6f);
+            data.AddColumn("Клієнт", 2.2f);
+            data.AddColumn("Виріб", 2.4f);
+            data.AddColumn("Тип", 1.3f);
+            data.AddColumn("Прийнято", 1.4f);
+            data.AddColumn("Поточний статус", 1.5f);
+
+            foreach (var r in rows)
+            {
+                data.Rows.Add(new[]
+                {
+                    I(r[0]).ToString(), S(r[1]), S(r[2]), S(r[3]), Dt(S(r[4])), S(r[5])
+                });
+            }
+
+            data.Summary.Add(("Заявок за період", rows.Count.ToString()));
 
             return data;
         }
