@@ -151,7 +151,7 @@ namespace JewelryStore.Forms.Master
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            UiHelper.ScaleFonts(this, 1.05f);
+            UiHelper.ScaleFonts(this, 1f);
         }
         protected virtual void OnSearch(string query) { }
 
