@@ -20,7 +20,7 @@ namespace JewelryStore
         public static DateTime StartedAt { get; private set; } = DateTime.Now;
 
         // Сколько длится текущая смена
-        public static TimeSpan Elapsed => DateTime.Now - StartedAt;
+        public static TimeSpan Elapsed => started ? DateTime.Now - StartedAt : TimeSpan.Zero;
 
         // Всего за сегодня: прошлые сессии + текущая
         public static TimeSpan TodayTotal
@@ -62,6 +62,7 @@ namespace JewelryStore
             return Convert.ToInt64(cmd.ExecuteScalar());
         }
 
+        // Старые смены сохраняются без владельца; новые связаны с Users.
         internal static void EnsureSchema()
         {
             using var db = Database.OpenConnection();
@@ -97,8 +98,15 @@ namespace JewelryStore
 
         public static void Start()
         {
-            if (started || CurrentSession.UserId <= 0)
+            if (CurrentSession.UserId <= 0)
                 return;
+
+            if (started)
+            {
+                if (shiftUserId != CurrentSession.UserId)
+                    throw new InvalidOperationException("Спочатку завершіть попередню зміну.");
+                return;
+            }
 
             shiftUserId = CurrentSession.UserId;
             StartedAt = DateTime.Now;
@@ -122,21 +130,28 @@ namespace JewelryStore
             heartbeat = new System.Windows.Forms.Timer { Interval = 60_000 };
             heartbeat.Tick += (s, e) => Save(false);
             heartbeat.Start();
-            Application.ApplicationExit += (s, e) => End();
         }
 
-        public static void End()
+        // A session can end without terminating the application.
+        public static void End(bool requireSaved = false)
         {
             if (!started || ended)
                 return;
 
+            // On explicit logout, do not discard the active shift if saving fails.
+            Save(true, requireSaved);
             ended = true;
+            started = false;
             heartbeat?.Stop();
-
-            Save(true);
+            heartbeat?.Dispose();
+            heartbeat = null;
+            shiftId = -1;
+            shiftUserId = 0;
+            earlierTodaySeconds = 0;
+            totalsDay = default;
         }
 
-        private static void Save(bool finish)
+        private static void Save(bool finish, bool requireSaved = false)
         {
             if (shiftId < 0)
                 return;
@@ -154,11 +169,13 @@ namespace JewelryStore
                 command.Parameters.AddWithValue("@id", shiftId);
                 command.Parameters.AddWithValue("@user", shiftUserId);
 
-                command.ExecuteNonQuery();
+                int updated = command.ExecuteNonQuery();
+                if (requireSaved && updated != 1)
+                    throw new InvalidOperationException("Активну зміну не знайдено.");
             }
-            catch
+            catch when (!requireSaved)
             {
-                //не заважаєм роботві програми
+                // Preserve the last successful heartbeat if Windows is closing.
             }
         }
 

@@ -56,6 +56,7 @@ namespace JewelryStore.Forms.Auth
             loginButton.Click += OnLoginClick;
             Controls.Add(loginButton);
             AcceptButton = loginButton;
+            Navigator.AttachLogin(this);
         }
 
         private void OnLoginClick(object? sender, EventArgs e)
@@ -81,34 +82,39 @@ namespace JewelryStore.Forms.Auth
             failures = 0;
             blockedUntil = DateTime.MinValue;
             _passwordBox.Clear();
-            CurrentSession.UserId = user.Id;
-            try
-            {
-                ShiftTracker.Start();
-            }
-            catch (Exception ex)
-            {
-                CurrentSession.UserId = 0;
-                _errorLabel.Text = "Не вдалося зареєструвати зміну: " + ex.Message;
-                return;
-            }
-
-            Form? homeForm = user.Role switch
-            {
-                UserRole.Admin => new show_home(),
-                UserRole.Master => new MasterHomeForm(),
-                _ => null
-            };
-
-            if (homeForm == null)
+            if (user.Role is not (UserRole.Admin or UserRole.Master))
             {
                 _errorLabel.Text = "Для цієї ролі ще немає вікна";
                 return;
             }
 
-            homeForm.Show();
-            Hide();
-            homeForm.FormClosed += (s, args) => Close();
+            CurrentSession.UserId = user.Id;
+            try
+            {
+                ShiftTracker.Start();
+                Form homeForm = user.Role == UserRole.Admin
+                    ? new show_home()
+                    : new MasterHomeForm();
+
+                Navigator.Register(homeForm);
+                homeForm.Show();
+                Hide();
+            }
+            catch (Exception ex)
+            {
+                Navigator.AbortLogin();
+                _errorLabel.Text = "Не вдалося відкрити сеанс: " + ex.Message;
+            }
+        }
+
+        internal void ReturnToLogin()
+        {
+            _loginBox.Clear();
+            _passwordBox.Clear();
+            _errorLabel.Text = "";
+            Show();
+            Activate();
+            _loginBox.Focus();
         }
     }
 }

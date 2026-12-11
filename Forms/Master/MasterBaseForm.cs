@@ -7,7 +7,6 @@ namespace JewelryStore.Forms.Master
 {
     public class MasterBaseForm : Form
     {
-        private static bool exiting;
         protected Panel ContentPanel { get; }
         private readonly FlowLayoutPanel _menuPanel;
         private readonly TextBox _searchBox;
@@ -67,6 +66,21 @@ namespace JewelryStore.Forms.Master
             headerPanel.Controls.Add(headerLabel);
             headerPanel.Controls.Add(_searchBox);
             headerPanel.Controls.Add(searchButton);
+
+            var logoutButton = new Button
+            {
+                Text = "Вийти",
+                Dock = DockStyle.Right,
+                Width = 120,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(37, 99, 235),
+                Font = new Font("Segoe UI", 11, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            logoutButton.FlatAppearance.BorderSize = 0;
+            logoutButton.Click += (_, _) => Navigator.Logout(this);
+            headerPanel.Controls.Add(logoutButton);
             bool useHeaderSearch = activeMenuItem == "Звіти";
             _searchBox.Visible = searchButton.Visible = useHeaderSearch;
 
@@ -142,7 +156,7 @@ namespace JewelryStore.Forms.Master
 
             Navigator.Register(this);
             VisibleChanged += (s, e) => { if (Visible) _shiftRefreshTimer.Start(); else _shiftRefreshTimer.Stop(); };
-            FormClosed += (s, e) => { _shiftRefreshTimer.Dispose(); if (!exiting) { exiting = true; Application.Exit(); } };
+            Disposed += (_, _) => _shiftRefreshTimer.Dispose();
         }
 
         private void RefreshShiftWidget()

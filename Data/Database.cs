@@ -40,6 +40,11 @@ namespace JewelryStore
 
             using var connection = OpenConnection();
 
+            // Seed sample business data only in a genuinely new database.
+            // An imported or existing database must not receive invented customers or orders.
+            bool newDatabase = Count(connection, null,
+                "sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'") == 0;
+
             Exec(connection, null, @"
                 CREATE TABLE IF NOT EXISTS Cities (
                     Id INTEGER PRIMARY KEY,
@@ -215,21 +220,24 @@ namespace JewelryStore
 
             FixFineness(connection);
 
-            SeedBase(connection);
-            SeedJewelry(connection);
+            if (newDatabase)
+            {
+                SeedBase(connection);
+                SeedJewelry(connection);
+            }
+
             ImportLegacyRingSizes(connection);
             SeedRingSizes(connection);
 
-            SeedHistory(connection);
-            SeedExtras(connection);
+            if (newDatabase)
+            {
+                SeedHistory(connection);
+                SeedExtras(connection);
+            }
 
             if (deliveriesUpgraded)
             {
                 Exec(connection, null, "UPDATE DeliveryItems SET Placed = 1");
-
-                using var tx = connection.BeginTransaction();
-                InsertDemoDelivery(connection, tx);
-                tx.Commit();
             }
 
             initialized = true;
@@ -402,46 +410,32 @@ namespace JewelryStore
                     ("@name", materials[i]));
             }
 
-            var seed = new (int Id, string Name, int Type, int Material, int Sales, int Days)[]
+            var seed = new (int Id, string Name, int Days, string Phone)[]
             {
-                (1001, "Олена Коваль",     2, 1, 3, 110),
-                (1002, "Андрій Мельник",   3, 2, 2, 95),
-                (1003, "Марія Шевченко",   1, 1, 5, 70),
-                (1004, "Іван Бондар",      4, 3, 1, 40),
-                (1005, "Софія Ткаченко",   2, 3, 4, 28),
-                (1006, "Дмитро Кравець",   3, 4, 6, 17),
-                (1007, "Анна Мороз",       1, 2, 2, 10),
-                (1008, "Віктор Лисенко",   4, 1, 3, 5),
-                (1009, "Катерина Руденко", 2, 2, 4, 2),
-                (1010, "Максим Гончар",    1, 4, 1, 0)
+                (1001, "Олена Коваль",     110, "380000000001"),
+                (1002, "Андрій Мельник",    95, "380000000002"),
+                (1003, "Марія Шевченко",    70, "380000000003"),
+                (1004, "Іван Бондар",       40, "380000000004"),
+                (1005, "Софія Ткаченко",    28, "380000000005"),
+                (1006, "Дмитро Кравець",    17, "380000000006"),
+                (1007, "Анна Мороз",        10, "380000000007"),
+                (1008, "Віктор Лисенко",     5, "380000000008"),
+                (1009, "Катерина Руденко",   2, ""),
+                (1010, "Максим Гончар",      0, "")
             };
 
+            // Fictional, non-dialable sample numbers, accepted by the application's
+            // format validator. Never use a real person's contact information.
             var today = DateTime.Today;
-
-            foreach (var c in seed)
+            foreach (var client in seed)
             {
                 Exec(connection, tx, @"
-                    INSERT INTO Clients
-                        (Id, FullName, BranchId, CreatedAt)
-                    VALUES
-                        (@id, @name, 1, @created)",
-                    ("@id", c.Id),
-                    ("@name", c.Name),
-                    ("@created", today.AddDays(-c.Days).ToString("yyyy-MM-dd")));
-
-                for (int n = 0; n < c.Sales; n++)
-                {
-                    Exec(connection, tx, @"
-                        INSERT INTO Sales
-                            (ClientId, JewelryTypeId, MaterialId, SaleDate, Price)
-                        VALUES
-                            (@client, @type, @material, @date, @price)",
-                        ("@client", c.Id),
-                        ("@type", c.Type),
-                        ("@material", c.Material),
-                        ("@date", today.AddDays(-(n * 7 + c.Id % 13)).ToString("yyyy-MM-dd")),
-                        ("@price", 2500 + c.Type * 1500 + c.Material * 800));
-                }
+                    INSERT INTO Clients (Id, FullName, BranchId, CreatedAt, Phone, Email)
+                    VALUES (@id, @name, 1, @created, @phone, '')",
+                    ("@id", client.Id),
+                    ("@name", client.Name),
+                    ("@created", today.AddDays(-client.Days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+                    ("@phone", client.Phone));
             }
 
             tx.Commit();
@@ -540,86 +534,101 @@ namespace JewelryStore
             if (Count(connection, null, "Orders") > 0)
                 return;
 
-            var prices = new Dictionary<int, int>();
-
+            var products = new List<(int Id, int Price)>();
             using (var cmd = connection.CreateCommand())
             {
-                cmd.CommandText = "SELECT Id, Price FROM Jewelry";
-
+                cmd.CommandText = "SELECT Id, Price FROM Jewelry ORDER BY Id";
                 using var reader = cmd.ExecuteReader();
-
                 while (reader.Read())
-                    prices[reader.GetInt32(0)] = reader.GetInt32(1);
+                    products.Add((reader.GetInt32(0), reader.GetInt32(1)));
             }
 
-            if (prices.Count == 0)
+            var clients = new List<(int Id, DateTime Registered)>();
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = "SELECT Id, CreatedAt FROM Clients ORDER BY Id";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    clients.Add((reader.GetInt32(0), DateTime.ParseExact(
+                        reader.GetString(1), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+                }
+            }
+
+            if (products.Count == 0)
                 return;
 
-            var rnd = new Random(7);
-            var today = DateTime.Today;
-            var ids = prices.Keys.ToList();
-
+            var random = new Random(7); // Reproducible sample history, not security-related.
+            DateTime now = DateTime.Now;
+            DateTime today = now.Date;
             using var tx = connection.BeginTransaction();
 
+            // Every sample customer has at least one named catalog purchase.
+            // Historical quantities do not reduce the initial current stock snapshot.
+            for (int i = 0; i < clients.Count; i++)
+            {
+                var client = clients[i];
+                var product = products[i % products.Count];
+                DateTime created = client.Registered.AddHours(12);
+                if (created > now)
+                    created = now;
+                InsertSeedOrder(connection, tx, client.Id, created, "Картка",
+                    new[] { (product.Id, Quantity: 1, product.Price) });
+            }
+
+            // Additional catalog sales for reports; some belong to walk-in customers.
             for (int day = 99; day >= 0; day--)
             {
-                int orders = day == 0 ? 4 : rnd.Next(0, 4);
-
+                int orders = day == 0 ? 4 : random.Next(0, 4);
                 for (int n = 0; n < orders; n++)
                 {
-                    var created = today.AddDays(-day)
-                        .AddHours(10)
-                        .AddMinutes(rnd.Next(0, 570));
+                    DateTime created = today.AddDays(-day).AddHours(10)
+                        .AddMinutes(random.Next(0, 570));
+                    if (created > now)
+                        created = now;
 
-                    string method = rnd.Next(2) == 0 ? "Готівка" : "Картка";
+                    var eligible = clients.Where(c => c.Registered <= created).ToList();
+                    int? clientId = eligible.Count > 0 && random.Next(4) != 0
+                        ? eligible[random.Next(eligible.Count)].Id
+                        : null;
 
-                    var lines = ids
-                        .OrderBy(_ => rnd.Next())
-                        .Take(rnd.Next(1, 4))
-                        .Select(id => (
-                            Id: id,
-                            Qty: prices[id] < 5000 ? rnd.Next(1, 3) : 1))
+                    string method = random.Next(2) == 0 ? "Готівка" : "Картка";
+                    var lines = products.OrderBy(_ => random.Next())
+                        .Take(random.Next(1, 4))
+                        .Select(p => (p.Id, Quantity: p.Price < 5000 ? random.Next(1, 3) : 1, p.Price))
                         .ToList();
 
-                    int total = lines.Sum(l => l.Qty * prices[l.Id]);
-
-                    long orderId;
-
-                    using (var cmd = connection.CreateCommand())
-                    {
-                        cmd.Transaction = tx;
-                        cmd.CommandText = @"
-                            INSERT INTO Orders
-                                (BranchId, CreatedAt, PaymentMethod, Total)
-                            VALUES
-                                (1, @date, @method, @total);
-                            SELECT last_insert_rowid();";
-
-                        cmd.Parameters.AddWithValue(
-                            "@date", created.ToString("yyyy-MM-dd HH:mm"));
-
-                        cmd.Parameters.AddWithValue("@method", method);
-                        cmd.Parameters.AddWithValue("@total", total);
-
-                        orderId = Convert.ToInt64(cmd.ExecuteScalar());
-                    }
-
-                    foreach (var l in lines)
-                    {
-                        Exec(connection, tx, @"
-                            INSERT INTO OrderItems
-                                (OrderId, JewelryId, Quantity, Price)
-                            VALUES
-                                (@order, @jewelry, @qty, @price)",
-                            ("@order", orderId),
-                            ("@jewelry", l.Id),
-                            ("@qty", l.Qty),
-                            ("@price", prices[l.Id]));
-                    }
+                    InsertSeedOrder(connection, tx, clientId, created, method, lines);
                 }
             }
 
             tx.Commit();
+        }
+
+        private static void InsertSeedOrder(SqliteConnection connection, SqliteTransaction tx,
+            int? clientId, DateTime created, string method,
+            IEnumerable<(int Id, int Quantity, int Price)> lines)
+        {
+            var items = lines.ToList();
+            int total = items.Sum(item => item.Quantity * item.Price);
+            long orderId = InsertAndGetId(connection, tx, @"
+                INSERT INTO Orders (BranchId, CreatedAt, PaymentMethod, Total, ClientId)
+                VALUES (1, @date, @method, @total, @client)",
+                ("@date", created.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)),
+                ("@method", method),
+                ("@total", total),
+                ("@client", clientId.HasValue ? (object)clientId.Value : DBNull.Value));
+
+            foreach (var item in items)
+            {
+                Exec(connection, tx, @"
+                    INSERT INTO OrderItems (OrderId, JewelryId, Quantity, Price)
+                    VALUES (@order, @jewelry, @qty, @price)",
+                    ("@order", orderId),
+                    ("@jewelry", item.Id),
+                    ("@qty", item.Quantity),
+                    ("@price", item.Price));
+            }
         }
 
         private static void SeedExtras(SqliteConnection connection)
