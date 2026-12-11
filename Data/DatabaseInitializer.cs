@@ -16,7 +16,8 @@ namespace JewelryStore
         {
             lock (Sync)
             {
-                if (initialized) return;
+                if (initialized)
+                    return;
 
                 Database.Initialize();
                 UserRepository.EnsureSeedUsers();
@@ -70,7 +71,13 @@ namespace JewelryStore
                 columns.Add("MasterStatus");
             }
 
-            foreach (var column in new[] { "AssignedMasterId", "MasterStartedAt", "MasterCompletedAt", "ReceivedFromMasterAt" })
+            foreach (var column in new[]
+            {
+                "AssignedMasterId",
+                "MasterStartedAt",
+                "MasterCompletedAt",
+                "ReceivedFromMasterAt"
+            })
                 AddColumn(db, tx, columns, column, column.EndsWith("Id", StringComparison.Ordinal) ? "INTEGER" : "TEXT");
 
             Run(db, tx, @"UPDATE Repairs SET AssignedMasterId=(SELECT MasterId FROM RepairEstimates e WHERE e.RepairId=Repairs.Id) WHERE AssignedMasterId IS NULL AND EXISTS (SELECT 1 FROM RepairEstimates e WHERE e.RepairId=Repairs.Id);
@@ -94,7 +101,16 @@ namespace JewelryStore
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS IX_RepairReadyNotice ON RepairNotifications(RepairId) WHERE Kind='Ready';");
 
-            foreach (var column in new[] { "PaidByUserId", "ReceivedFromMasterBy", "ReceivedFromMasterAt", "ClientNotifiedBy", "ClientNotifiedAt", "IssuedBy", "IssuedAt" })
+            foreach (var column in new[]
+            {
+                "PaidByUserId",
+                "ReceivedFromMasterBy",
+                "ReceivedFromMasterAt",
+                "ClientNotifiedBy",
+                "ClientNotifiedAt",
+                "IssuedBy",
+                "IssuedAt"
+            })
                 AddColumn(db, tx, columns, column, column.EndsWith("At", StringComparison.Ordinal) ? "TEXT" : "INTEGER");
 
             tx.Commit();
@@ -107,7 +123,8 @@ namespace JewelryStore
             cmd.Transaction = tx;
             cmd.CommandText = "PRAGMA table_info(Repairs)";
             using var reader = cmd.ExecuteReader();
-            while (reader.Read()) columns.Add(reader.GetString(1));
+            while (reader.Read())
+                columns.Add(reader.GetString(1));
             return columns;
         }
 
@@ -115,7 +132,8 @@ namespace JewelryStore
         private static void AddColumn(SqliteConnection db, SqliteTransaction tx,
             HashSet<string> columns, string name, string definition)
         {
-            if (columns.Contains(name)) return;
+            if (columns.Contains(name))
+                return;
             Run(db, tx, $"ALTER TABLE Repairs ADD COLUMN {name} {definition}");
             columns.Add(name);
         }

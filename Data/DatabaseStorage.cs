@@ -48,7 +48,8 @@ namespace JewelryStore
                     Snapshot(DatabasePath, UniqueBackupPath("before-move"));
                 }
             }
-            if (File.Exists(DatabasePath)) DailyBackup();
+            if (File.Exists(DatabasePath))
+                DailyBackup();
         }
 
         internal static void CompleteStartup()
@@ -61,7 +62,8 @@ namespace JewelryStore
         {
             string date = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             string path = Path.Combine(BackupDirectory, $"auto-{date}.db");
-            if (!File.Exists(path)) Snapshot(DatabasePath, path);
+            if (!File.Exists(path))
+                Snapshot(DatabasePath, path);
         }
 
         private static string UniqueBackupPath(string prefix) => Path.Combine(BackupDirectory,
@@ -77,8 +79,16 @@ namespace JewelryStore
                 DefaultTimeout = 10,
                 ForeignKeys = true
             }.ToString());
-            try { connection.Open(); return connection; }
-            catch { connection.Dispose(); throw; }
+            try
+            {
+                connection.Open();
+                return connection;
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
         }
 
         // Write to a temporary file in the same directory, validate, then publish.
@@ -104,8 +114,15 @@ namespace JewelryStore
             }
             finally
             {
-                foreach (string file in new[] { temp, temp + "-wal", temp + "-shm", temp + "-journal" })
-                    if (File.Exists(file)) File.Delete(file);
+                foreach (string file in new[]
+                {
+                    temp,
+                    temp + "-wal",
+                    temp + "-shm",
+                    temp + "-journal"
+                })
+                    if (File.Exists(file))
+                        File.Delete(file);
             }
         }
 
@@ -129,7 +146,9 @@ namespace JewelryStore
             using var cmd = db.CreateCommand();
             cmd.CommandText = $"PRAGMA table_info({table});"; // Only internal constant table names.
             var columns = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using (var reader = cmd.ExecuteReader()) while (reader.Read()) columns.Add(reader.GetString(1));
+            using (var reader = cmd.ExecuteReader())
+                while (reader.Read())
+                    columns.Add(reader.GetString(1));
             foreach (string column in expected)
                 if (!columns.Contains(column))
                     throw new InvalidOperationException($"Несумісна резервна копія: відсутнє поле {table}.{column}.");

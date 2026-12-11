@@ -10,7 +10,11 @@ namespace JewelryStore
     {
         private static readonly string[] StaffColumns =
         {
-            "AssignedMasterId", "PaidByUserId", "ReceivedFromMasterBy", "ClientNotifiedBy", "IssuedBy"
+            "AssignedMasterId",
+            "PaidByUserId",
+            "ReceivedFromMasterBy",
+            "ClientNotifiedBy",
+            "IssuedBy"
         };
 
         internal static void Apply()
@@ -101,14 +105,16 @@ namespace JewelryStore
             using (var r = cmd.ExecuteReader())
                 while (r.Read())
                 {
-                    if (r.GetInt32(6) != 0) throw new InvalidOperationException("Непідтримуваний обчислюваний стовпець Repairs.");
+                    if (r.GetInt32(6) != 0)
+                        throw new InvalidOperationException("Непідтримуваний обчислюваний стовпець Repairs.");
                     columns.Add(r.GetString(1));
                 }
             string names = string.Join(",", columns.Select(Quote));
             var objects = new List<string>();
             using (var cmd = Command(db, tx, "SELECT sql FROM sqlite_master WHERE tbl_name='Repairs' AND type IN ('index','trigger') AND sql IS NOT NULL ORDER BY type"))
             using (var r = cmd.ExecuteReader())
-                while (r.Read()) objects.Add(r.GetString(0));
+                while (r.Read())
+                    objects.Add(r.GetString(0));
 
             long sequence;
             using (var cmd = Command(db, tx, "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='Repairs'),0)"))
@@ -120,7 +126,8 @@ namespace JewelryStore
             if (Count(db, tx, "Repairs_stage2") != before)
                 throw new InvalidOperationException("Кількість ремонтних заявок змінилася під час міграції.");
             Run(db, tx, "DROP TABLE Repairs; ALTER TABLE Repairs_stage2 RENAME TO Repairs;");
-            foreach (string ddl in objects) Run(db, tx, ddl);
+            foreach (string ddl in objects)
+                Run(db, tx, ddl);
             using (var cmd = Command(db, tx, "UPDATE sqlite_sequence SET seq=MAX(seq,@seq) WHERE name='Repairs';"))
             {
                 cmd.Parameters.AddWithValue("@seq", sequence);
@@ -142,7 +149,11 @@ namespace JewelryStore
                 Run(db, tx, $"CREATE TRIGGER IF NOT EXISTS TR_Repairs_{column}_Update BEFORE UPDATE OF {column} ON Repairs WHEN NEW.{column} IS NOT OLD.{column} AND ({invalid}) BEGIN SELECT RAISE(ABORT,'Невірна роль працівника: {column}'); END;");
             }
             // Validate new and updated estimates using the same invariant as the migration.
-            foreach (string action in new[] { "INSERT", "UPDATE" })
+            foreach (string action in new[]
+            {
+                "INSERT",
+                "UPDATE"
+            })
             {
                 string condition = EstimateValid("NEW", "r");
                 Run(db, tx, $"CREATE TRIGGER IF NOT EXISTS TR_RepairEstimates_Consistency_{action} BEFORE {action} ON RepairEstimates WHEN NOT EXISTS (SELECT 1 FROM (SELECT 1) AS dummy LEFT JOIN Repairs r ON r.Id=NEW.RepairId WHERE {condition}) BEGIN SELECT RAISE(ABORT,'Оцінка не узгоджена з ремонтною заявкою'); END;");
@@ -206,6 +217,7 @@ namespace JewelryStore
             """;
 
         private static string Quote(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
+
         private static SqliteCommand Command(SqliteConnection db, SqliteTransaction? tx, string sql)
         {
             var cmd = db.CreateCommand();
@@ -213,16 +225,19 @@ namespace JewelryStore
             cmd.CommandText = sql;
             return cmd;
         }
+
         private static void Run(SqliteConnection db, SqliteTransaction? tx, string sql)
         {
             using var cmd = Command(db, tx, sql);
             cmd.ExecuteNonQuery();
         }
+
         private static long Count(SqliteConnection db, SqliteTransaction tx, string table)
         {
             using var cmd = Command(db, tx, "SELECT COUNT(*) FROM " + Quote(table));
             return Convert.ToInt64(cmd.ExecuteScalar());
         }
+
         private static void RejectRows(SqliteConnection db, SqliteTransaction tx, string sql, string message)
         {
             using var cmd = Command(db, tx, sql);

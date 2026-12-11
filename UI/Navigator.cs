@@ -5,7 +5,8 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 
 namespace JewelryStore
-{    public static class Navigator
+{
+    public static class Navigator
     {
         private static readonly Dictionary<Type, Form> forms = new();
 
