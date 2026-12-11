@@ -534,74 +534,78 @@ namespace JewelryStore
             if (Count(connection, null, "Orders") > 0)
                 return;
 
-            var products = new List<(int Id, int Price)>();
-            using (var cmd = connection.CreateCommand())
+            var products = new Dictionary<int, int>();
+            using (var command = connection.CreateCommand())
             {
-                cmd.CommandText = "SELECT Id, Price FROM Jewelry ORDER BY Id";
-                using var reader = cmd.ExecuteReader();
-                while (reader.Read())
-                    products.Add((reader.GetInt32(0), reader.GetInt32(1)));
-            }
-
-            var clients = new List<(int Id, DateTime Registered)>();
-            using (var cmd = connection.CreateCommand())
-            {
-                cmd.CommandText = "SELECT Id, CreatedAt FROM Clients ORDER BY Id";
-                using var reader = cmd.ExecuteReader();
+                command.CommandText = "SELECT Id, Price FROM Jewelry";
+                using var reader = command.ExecuteReader();
                 while (reader.Read())
                 {
-                    clients.Add((reader.GetInt32(0), DateTime.ParseExact(
-                        reader.GetString(1), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+                    products.Add(reader.GetInt32(0), reader.GetInt32(1));
                 }
             }
 
-            if (products.Count == 0)
-                return;
+            // A small curated purchase history. Each registered customer makes
+            // one to three purchases on different days, one item per purchase.
+            // Every product ID refers to an actual item from SeedJewelry.
+            var customerSales = new (int ClientId, int DaysAgo, int ProductId)[]
+            {
+                (1001, 105, 1),
+                (1001,  45, 8),
+                (1001,   7, 2),
+                (1002,  89, 2),
+                (1002,  24, 4),
+                (1003,  65, 3),
+                (1003,  12, 6),
+                (1004,  35, 4),
+                (1004,   8, 11),
+                (1005,  25, 5),
+                (1006,  15, 6),
+                (1006,   4, 9),
+                (1007,   9, 7),
+                (1008,   4, 8),
+                (1009,   1, 9),
+                (1010,   0, 10)
+            };
 
-            var random = new Random(7); // Reproducible sample history, not security-related.
+            // Walk-in customers are not associated with registered customer cards.
+            // These orders provide modest historical sales for period reports.
+            var walkInSales = new (int DaysAgo, int ProductId)[]
+            {
+                (98, 3), (94, 6), (90, 8), (87, 9), (82, 2),
+                (78, 4), (74, 11), (69, 3), (63, 6), (59, 1),
+                (54, 8), (48, 9), (43, 3), (38, 6), (32, 12),
+                (27, 8), (23, 11), (19, 9), (14, 2), (10, 3),
+                (6, 6), (3, 8), (1, 9), (0, 3)
+            };
+
             DateTime now = DateTime.Now;
             DateTime today = now.Date;
             using var tx = connection.BeginTransaction();
 
-            // Every sample customer has at least one named catalog purchase.
-            // Historical quantities do not reduce the initial current stock snapshot.
-            for (int i = 0; i < clients.Count; i++)
+            foreach (var sale in customerSales)
             {
-                var client = clients[i];
-                var product = products[i % products.Count];
-                DateTime created = client.Registered.AddHours(12);
+                DateTime created = today.AddDays(-sale.DaysAgo).AddHours(12);
                 if (created > now)
                     created = now;
-                InsertSeedOrder(connection, tx, client.Id, created, "Картка",
-                    new[] { (product.Id, Quantity: 1, product.Price) });
+
+                string method = sale.ClientId % 3 == 0 ? "Готівка" : "Картка";
+                InsertSeedOrder(connection, tx, sale.ClientId, created, method,
+                    new[] { (Id: sale.ProductId, Quantity: 1, Price: products[sale.ProductId]) });
             }
 
-            // Additional catalog sales for reports; some belong to walk-in customers.
-            for (int day = 99; day >= 0; day--)
+            foreach (var sale in walkInSales)
             {
-                int orders = day == 0 ? 4 : random.Next(0, 4);
-                for (int n = 0; n < orders; n++)
-                {
-                    DateTime created = today.AddDays(-day).AddHours(10)
-                        .AddMinutes(random.Next(0, 570));
-                    if (created > now)
-                        created = now;
+                DateTime created = today.AddDays(-sale.DaysAgo).AddHours(15);
+                if (created > now)
+                    created = now;
 
-                    var eligible = clients.Where(c => c.Registered <= created).ToList();
-                    int? clientId = eligible.Count > 0 && random.Next(4) != 0
-                        ? eligible[random.Next(eligible.Count)].Id
-                        : null;
-
-                    string method = random.Next(2) == 0 ? "Готівка" : "Картка";
-                    var lines = products.OrderBy(_ => random.Next())
-                        .Take(random.Next(1, 4))
-                        .Select(p => (p.Id, Quantity: p.Price < 5000 ? random.Next(1, 3) : 1, p.Price))
-                        .ToList();
-
-                    InsertSeedOrder(connection, tx, clientId, created, method, lines);
-                }
+                string method = sale.DaysAgo % 2 == 0 ? "Картка" : "Готівка";
+                InsertSeedOrder(connection, tx, null, created, method,
+                    new[] { (Id: sale.ProductId, Quantity: 1, Price: products[sale.ProductId]) });
             }
 
+            // The seeded stock is the current stock snapshot after these historical sales.
             tx.Commit();
         }
 

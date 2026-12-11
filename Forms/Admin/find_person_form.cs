@@ -816,16 +816,32 @@ namespace JewelryStore.Forms.Admin
 
             grid.Columns.Add("Id", "№ продажу");
             grid.Columns.Add("Date", "Дата");
-            grid.Columns.Add("Item", "Виріб");
+            grid.Columns.Add("Item", "Назва виробу");
+            grid.Columns.Add("Type", "Тип виробу");
             grid.Columns.Add("Material", "Матеріал");
             grid.Columns.Add("Fineness", "Проба");
-            grid.Columns.Add("Price", "Ціна");
+            grid.Columns.Add("Price", "Сума, грн");
+
+            grid.Columns["Id"].FillWeight = 65;
+            grid.Columns["Date"].FillWeight = 95;
+            grid.Columns["Item"].FillWeight = 210;
+            grid.Columns["Type"].FillWeight = 95;
+            grid.Columns["Material"].FillWeight = 90;
+            grid.Columns["Fineness"].FillWeight = 55;
+            grid.Columns["Price"].FillWeight = 100;
+            grid.Columns["Item"].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
 
             foreach (var purchase in purchases)
             {
+                string itemName = string.IsNullOrWhiteSpace(purchase.JewelryName)
+                    ? "Назву не вказано"
+                    : purchase.JewelryName;
+
                 grid.Rows.Add(
                     purchase.Id,
                     purchase.Date.ToString("dd.MM.yyyy"),
+                    itemName,
                     purchase.ItemType,
                     purchase.Material,
                     purchase.Fineness,
