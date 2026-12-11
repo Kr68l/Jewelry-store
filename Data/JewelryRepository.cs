@@ -190,6 +190,24 @@ namespace JewelryStore
             using var connection = Database.OpenConnection();
             using var tx = connection.BeginTransaction();
 
+            long calculatedTotal = 0;
+            foreach (var line in orderLines)
+            {
+                using var priceCommand = connection.CreateCommand();
+                priceCommand.Transaction = tx;
+                priceCommand.CommandText = "SELECT Price FROM Jewelry WHERE Id = @id";
+                priceCommand.Parameters.AddWithValue("@id", line.Item.Id);
+                var value = priceCommand.ExecuteScalar();
+                if (value == null || value == DBNull.Value)
+                    throw new InvalidOperationException("Виріб відсутній у каталозі.");
+                int price = Convert.ToInt32(value);
+                if (price < 0 || price != line.Item.Price)
+                    throw new InvalidOperationException("Ціна виробу змінилася. Оновіть кошик.");
+                calculatedTotal = checked(calculatedTotal + (long)price * line.Quantity);
+            }
+            if (calculatedTotal != total || calculatedTotal > int.MaxValue)
+                throw new InvalidOperationException("Сума замовлення не відповідає вартості виробів.");
+
             int orderId;
 
             using (var cmd = connection.CreateCommand())

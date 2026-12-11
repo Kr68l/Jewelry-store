@@ -172,64 +172,79 @@ namespace JewelryStore
         {
             using var connection = Database.OpenConnection();
             using var command = connection.CreateCommand();
-
-            command.CommandText =
-                "UPDATE Deliveries SET Status = @status, ConfirmedAt = @now WHERE Id = @id";
-
+            command.CommandText = @"
+                UPDATE Deliveries SET Status = @status, ConfirmedAt = @now
+                WHERE Id = @id AND (
+                    (Status = @new AND @status IN (@received, @missing)) OR
+                    (Status = @missing AND @status = @received))";
             command.Parameters.AddWithValue("@status", status);
+            command.Parameters.AddWithValue("@new", DeliveryStatus.New);
+            command.Parameters.AddWithValue("@received", DeliveryStatus.Received);
+            command.Parameters.AddWithValue("@missing", DeliveryStatus.NotReceived);
             command.Parameters.AddWithValue("@now", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
             command.Parameters.AddWithValue("@id", deliveryId);
-
-            command.ExecuteNonQuery();
+            if (command.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("Недопустима зміна статусу поставки.");
         }
 
-        // Завершение разбора: сохраняет фактические количества, увеличивает остатки на складе
+        // Фактичні кількості та залишки змінюються в одній транзакції.
         public static void Complete(int deliveryId, IEnumerable<DeliveryLine> lines)
         {
+            ArgumentNullException.ThrowIfNull(lines);
+            var submitted = lines.Select(line => (line.LineId, JewelryId: line.Item.Id,
+                line.Expected, Received: line.Received ?? line.Expected, line.Placed)).ToList();
+
             using var connection = Database.OpenConnection();
             using var tx = connection.BeginTransaction();
-
             using (var check = connection.CreateCommand())
             {
                 check.Transaction = tx;
                 check.CommandText = "SELECT Status FROM Deliveries WHERE Id = @id";
                 check.Parameters.AddWithValue("@id", deliveryId);
-
-                string status = Convert.ToString(check.ExecuteScalar()) ?? "";
-
-                if (status != DeliveryStatus.Received)
-                {
+                if (Convert.ToString(check.ExecuteScalar()) != DeliveryStatus.Received)
                     throw new InvalidOperationException(
                         "Поставку можна завершити лише після підтвердження її отримання.");
-                }
             }
 
-            foreach (var line in lines)
+            var expected = new Dictionary<int, (int JewelryId, int Quantity)>();
+            using (var check = connection.CreateCommand())
             {
-                int received = line.Received ?? line.Expected;
+                check.Transaction = tx;
+                check.CommandText = "SELECT Id, JewelryId, Quantity FROM DeliveryItems WHERE DeliveryId = @id";
+                check.Parameters.AddWithValue("@id", deliveryId);
+                using var reader = check.ExecuteReader();
+                while (reader.Read())
+                    expected.Add(reader.GetInt32(0), (reader.GetInt32(1), reader.GetInt32(2)));
+            }
 
+            if (expected.Count == 0 || submitted.Count != expected.Count)
+                throw new InvalidOperationException("Необхідно опрацювати всі позиції накладної.");
+
+            foreach (var line in submitted)
+            {
+                if (!expected.Remove(line.LineId, out var original) ||
+                    original.JewelryId != line.JewelryId || original.Quantity != line.Expected)
+                    throw new InvalidOperationException("Позиція не належить накладній або повторюється.");
+                if (line.Received < 0 || (line.Received > 0 && !line.Placed))
+                    throw new InvalidOperationException("Перевірте фактичну кількість та викладення виробів.");
+            }
+
+            foreach (var line in submitted)
+            {
                 Run(connection, tx, @"
-                    UPDATE DeliveryItems
-                    SET ReceivedQty = @r, Placed = @p
-                    WHERE Id = @id",
-                    ("@r", received),
-                    ("@p", line.Placed ? 1 : 0),
-                    ("@id", line.LineId));
-
+                    UPDATE DeliveryItems SET ReceivedQty = @r, Placed = @p
+                    WHERE Id = @id AND DeliveryId = @d",
+                    ("@r", line.Received), ("@p", line.Placed ? 1 : 0),
+                    ("@id", line.LineId), ("@d", deliveryId));
                 Run(connection, tx,
                     "UPDATE Jewelry SET Stock = Stock + @r WHERE Id = @j",
-                    ("@r", received),
-                    ("@j", line.Item.Id));
+                    ("@r", line.Received), ("@j", line.JewelryId));
             }
 
             Run(connection, tx, @"
-                UPDATE Deliveries
-                SET Status = @status, CompletedAt = @now
-                WHERE Id = @id",
+                UPDATE Deliveries SET Status = @status, CompletedAt = @now WHERE Id = @id",
                 ("@status", DeliveryStatus.Completed),
-                ("@now", DateTime.Now.ToString("yyyy-MM-dd HH:mm")),
-                ("@id", deliveryId));
-
+                ("@now", DateTime.Now.ToString("yyyy-MM-dd HH:mm")), ("@id", deliveryId));
             tx.Commit();
         }
 
@@ -263,8 +278,24 @@ namespace JewelryStore
         public static int CreateDelivery(
             string docNumber, DateTime date, IEnumerable<(int JewelryId, int Qty)> lines)
         {
+            ArgumentNullException.ThrowIfNull(lines);
+            docNumber = docNumber.Trim();
+            var positions = lines.ToList();
+            if (docNumber.Length == 0 || positions.Count == 0 ||
+                positions.Any(line => line.JewelryId <= 0 || line.Qty <= 0) ||
+                positions.Select(line => line.JewelryId).Distinct().Count() != positions.Count)
+                throw new InvalidOperationException("Перевірте номер накладної та кількість її позицій.");
+
             using var connection = Database.OpenConnection();
             using var tx = connection.BeginTransaction();
+            using (var check = connection.CreateCommand())
+            {
+                check.Transaction = tx;
+                check.CommandText = "SELECT COUNT(*) FROM Deliveries WHERE DocNumber = @doc";
+                check.Parameters.AddWithValue("@doc", docNumber);
+                if (Convert.ToInt32(check.ExecuteScalar()) != 0)
+                    throw new InvalidOperationException("Накладна з таким номером уже існує.");
+            }
 
             long id;
 
@@ -283,7 +314,7 @@ namespace JewelryStore
                 id = Convert.ToInt64(command.ExecuteScalar());
             }
 
-            foreach (var (jewelryId, qty) in lines)
+            foreach (var (jewelryId, qty) in positions)
             {
                 Run(connection, tx, @"
                     INSERT INTO DeliveryItems (DeliveryId, JewelryId, Quantity)

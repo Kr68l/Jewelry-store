@@ -154,7 +154,7 @@ namespace JewelryStore.Forms.Master
                     0,
                     "Нові заявки",
                     blue,
-                    () => Navigator.Open<ItemStatusForm>(this)),
+                    () => Navigator.Open<ItemStatusForm>(this, page => page.OpenCategory("Не почато"))),
                 0, 0);
 
             cards.Controls.Add(
@@ -162,7 +162,7 @@ namespace JewelryStore.Forms.Master
                     1,
                     "В роботі",
                     blue,
-                    () => Navigator.Open<ItemStatusForm>(this)),
+                    () => Navigator.Open<ItemStatusForm>(this, page => page.OpenCategory("В роботі"))),
                 1, 0);
 
             cards.Controls.Add(
@@ -170,7 +170,7 @@ namespace JewelryStore.Forms.Master
                     2,
                     "Готові до передачі",
                     Color.SeaGreen,
-                    () => Navigator.Open<GiveItemForm>(this)),
+                    () => Navigator.Open<GiveItemForm>(this, page => page.OpenWaiting())),
                 2, 0);
 
             cards.Controls.Add(
@@ -178,7 +178,7 @@ namespace JewelryStore.Forms.Master
                     3,
                     "Потребують уваги",
                     Color.DarkGoldenrod,
-                    () => Navigator.Open<ItemStatusForm>(this)),
+                    () => Navigator.Open<ItemStatusForm>(this, page => page.OpenCategory(urgency: "Потребують уваги"))),
                 3, 0);
 
             return cards;

@@ -58,6 +58,12 @@ namespace JewelryStore.Forms.Master
             Start();
         }
 
+        public void OpenWaiting()
+        {
+            Reset();
+            SelectQuickFilter("Готово");
+        }
+
         protected override IEnumerable<MasterRepair> Scope(IEnumerable<MasterRepair> rows) => rows.Where(r => r.Ready);
 
         protected override void AfterFilter(IReadOnlyList<MasterRepair> rows)

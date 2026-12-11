@@ -199,6 +199,20 @@ namespace JewelryStore
             EnsureColumn(connection, "DeliveryItems", "Placed",
                 "INTEGER NOT NULL DEFAULT 0");
 
+            Exec(connection, null, @"
+                CREATE TRIGGER IF NOT EXISTS TR_DeliveryItems_Quantity_Insert
+                BEFORE INSERT ON DeliveryItems
+                WHEN typeof(NEW.Quantity) <> 'integer' OR NEW.Quantity <= 0
+                    OR (NEW.ReceivedQty IS NOT NULL AND
+                        (typeof(NEW.ReceivedQty) <> 'integer' OR NEW.ReceivedQty < 0))
+                BEGIN SELECT RAISE(ABORT, 'Invalid delivery quantity'); END;
+                CREATE TRIGGER IF NOT EXISTS TR_DeliveryItems_Quantity_Update
+                BEFORE UPDATE OF Quantity, ReceivedQty ON DeliveryItems
+                WHEN typeof(NEW.Quantity) <> 'integer' OR NEW.Quantity <= 0
+                    OR (NEW.ReceivedQty IS NOT NULL AND
+                        (typeof(NEW.ReceivedQty) <> 'integer' OR NEW.ReceivedQty < 0))
+                BEGIN SELECT RAISE(ABORT, 'Invalid delivery quantity'); END;");
+
             FixFineness(connection);
 
             SeedBase(connection);

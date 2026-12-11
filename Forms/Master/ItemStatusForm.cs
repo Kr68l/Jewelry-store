@@ -17,7 +17,8 @@ namespace JewelryStore.Forms.Master
             {
                 "Не почато",
                 "Прийнято в роботу",
-                "В процесі"
+                "В процесі",
+                "В роботі"
             });
             AddRow(CountLabel, SizeType.Absolute, 32);
             AddRow(Grid, SizeType.Percent, 49);
@@ -141,6 +142,12 @@ namespace JewelryStore.Forms.Master
         {
             Reset();
             OnSearch(number);
+        }
+
+        public void OpenCategory(string? status = null, string? urgency = null)
+        {
+            Reset();
+            SelectQuickFilter(status, urgency);
         }
 
         private void Advance()
