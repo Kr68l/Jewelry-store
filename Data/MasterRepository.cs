@@ -78,12 +78,31 @@ namespace JewelryStore
         }
         public void AddNote(int repairId, string note)
         {
-            ValidateText(note); using var db = Database.OpenConnection(); using var tx = db.BeginTransaction(); string name = RequireMaster(db, tx); CheckRepair(db, tx, repairId, true); using var assigned = db.CreateCommand(); assigned.Transaction = tx; assigned.CommandText = $"SELECT COUNT(*) FROM Repairs WHERE Id=@id AND {Owner}=@user"; assigned.Parameters.AddWithValue("@id", repairId); assigned.Parameters.AddWithValue("@user", CurrentSession.UserId); if (Convert.ToInt32(assigned.ExecuteScalar()) != 1) throw new InvalidOperationException("Спочатку прийміть заявку в роботу."); AddHistory(db, tx, repairId, name, "Робоча примітка", note.Trim()); tx.Commit();
+            ValidateText(note);
+            using var db = Database.OpenConnection();
+            using var tx = db.BeginTransaction();
+            string name = RequireMaster(db, tx);
+            CheckRepair(db, tx, repairId, true);
+            using var assigned = db.CreateCommand();
+            assigned.Transaction = tx;
+            assigned.CommandText = $"SELECT COUNT(*) FROM Repairs WHERE Id=@id AND {Owner}=@user";
+            assigned.Parameters.AddWithValue("@id", repairId);
+            assigned.Parameters.AddWithValue("@user", CurrentSession.UserId);
+            if (Convert.ToInt32(assigned.ExecuteScalar()) != 1)
+            {
+                throw new InvalidOperationException("Спочатку прийміть заявку в роботу.");
+            }
+            AddHistory(db, tx, repairId, name, "Робоча примітка", note.Trim());
+            tx.Commit();
         }
         private static void ValidateText(string text) { if (string.IsNullOrWhiteSpace(text) || text.Length > 1000) throw new ArgumentException("Введіть текст (до 1000 символів)."); }
         public void SendMessage(int repairId, string role, string message)
         {
-            if (role != "Admin") throw new ArgumentException("Доступний отримувач — адміністратор."); ValidateText(message);
+            if (role != "Admin")
+            {
+                throw new ArgumentException("Доступний отримувач — адміністратор.");
+            }
+            ValidateText(message);
             using var db = Database.OpenConnection(); using var tx = db.BeginTransaction(); RequireMaster(db, tx); CheckRepair(db, tx, repairId, false); InsertNotice(db, tx, repairId, role, message.Trim(), "Message"); tx.Commit();
         }
         public void Remind(int repairId)
@@ -105,7 +124,14 @@ namespace JewelryStore
             using var db = Database.OpenConnection(); RequireMaster(db); CheckRepair(db, null, repairId, false); using var cmd = db.CreateCommand();
             cmd.CommandText = @"SELECT CreatedAt,UserName,Action,Details FROM MasterRepairHistory WHERE RepairId=@id
               UNION ALL SELECT datetime(CreatedAt,'localtime'),SenderName,CASE WHEN Kind='Ready' THEN 'Сповіщення про готовність' WHEN Kind='Reminder' THEN 'Нагадування' ELSE 'Повідомлення' END,Message || CASE WHEN ReadAt IS NULL THEN ' [не прочитано]' ELSE ' [прочитано]' END FROM RepairNotifications WHERE RepairId=@id AND RecipientRole='Admin' ORDER BY 1 DESC";
-            cmd.Parameters.AddWithValue("@id", repairId); using var rd = cmd.ExecuteReader(); var list = new List<MasterHistoryEntry>(); while (rd.Read()) list.Add(new MasterHistoryEntry(rd.IsDBNull(0) ? "" : rd.GetString(0), rd.GetString(1), rd.GetString(2), rd.GetString(3))); return list;
+            cmd.Parameters.AddWithValue("@id", repairId);
+            using var rd = cmd.ExecuteReader();
+            var list = new List<MasterHistoryEntry>();
+            while (rd.Read())
+            {
+                list.Add(new MasterHistoryEntry(rd.IsDBNull(0) ? "" : rd.GetString(0), rd.GetString(1), rd.GetString(2), rd.GetString(3)));
+            }
+            return list;
         }
 
         private static void InsertNotice(SqliteConnection db, SqliteTransaction tx, int repairId, string role, string message, string kind)

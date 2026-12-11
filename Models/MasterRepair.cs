@@ -29,7 +29,15 @@ namespace JewelryStore
         public bool DueToday => Active && Due.HasValue && Due.Value.Date == DateTime.Today;
         public DateTime? Due => Parse(ReadyDate);
         public string DisplayStatus => Handed ? "Передано адміну" : Status;
-        public string NoticeState => NoticeCount == 0 ? "Немає сповіщень" : UnreadCount > 0 ? $"Непрочитані: {UnreadCount}" : "Прочитано";
+        public string NoticeState
+        {
+            get
+            {
+                if (NoticeCount == 0)
+                    return "Немає сповіщень";
+                return UnreadCount > 0 ? $"Непрочитані: {UnreadCount}" : "Прочитано";
+            }
+        }
         public static DateTime? Parse(string? s) => DateTime.TryParseExact(s, new[] { "yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-ddTHH:mm:ss", "dd.MM.yyyy" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
         public static string DateLabel(string? s, bool time = false) => Parse(s)?.ToString(time ? "dd.MM.yyyy HH:mm" : "dd.MM.yyyy") ?? "Не вказано";
         public override string ToString() => $"{Number} | {Name} | {DisplayStatus}";
@@ -41,7 +49,7 @@ namespace JewelryStore
     {
         public IEnumerable<MasterRepair> Apply(IEnumerable<MasterRepair> source)
         {
-            bool Match(string? a, string b) => string.IsNullOrEmpty(b) || string.Equals(a, b, StringComparison.CurrentCultureIgnoreCase);
+            static bool Match(string? a, string b) => string.IsNullOrEmpty(b) || string.Equals(a, b, StringComparison.CurrentCultureIgnoreCase);
             var result = source.Where(r => {
                 var date = MasterRepair.Parse(DateField switch { "Завершення" => r.CompletedAt, "Передача" => r.HandoverAt, "Термін" => r.ReadyDate, _ => r.ReceivedDate });
                 return (string.IsNullOrWhiteSpace(Query) || new[] { r.Number, r.EstimateNumber, r.Name, r.Problem, r.ClientName, r.ItemType, r.Material, r.Fineness, r.WorkType, r.DisplayStatus, r.AdminStatus, r.AssessmentNotes }.Any(s => s.Contains(Query.Trim(), StringComparison.CurrentCultureIgnoreCase)))

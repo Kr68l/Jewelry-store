@@ -18,7 +18,7 @@ namespace JewelryStore.Forms.Admin
         private readonly Button add = new() { Text = "+ Додати клієнта", AutoSize = true };
         private readonly Button phone = new() { Text = "Змінити телефон", AutoSize = true };
         private readonly Button confirm = new() { Text = "Підтвердити оплату", AutoSize = true };
-        private List<DemoCustomer> customers = new();
+        private List<DemoCustomer> customers;
         public DemoCustomer? SelectedCustomer { get; private set; }
 
         public PaymentCustomerForm(int total, string method)
@@ -39,13 +39,13 @@ namespace JewelryStore.Forms.Admin
             Controls.Add(root);
             root.Controls.Add(new Label { Text = $"До сплати: {total:N0} грн  |  {method}", Dock = DockStyle.Fill, Font = new Font("Segoe UI", 14F, FontStyle.Bold), ForeColor = Color.FromArgb(48, 112, 225) }, 0, 0);
             var modes = new FlowLayoutPanel { Dock = DockStyle.Fill };
-            modes.Controls.AddRange(new Control[] { guest, regular });
+            modes.Controls.AddRange([guest, regular]);
             root.Controls.Add(modes, 0, 1);
             root.Controls.Add(search, 0, 2);
             root.Controls.Add(results, 0, 3);
             root.Controls.Add(info, 0, 4);
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill };
-            actions.Controls.AddRange(new Control[] { add, phone });
+            actions.Controls.AddRange([add, phone]);
             root.Controls.Add(actions, 0, 5);
             var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
             var cancel = new Button { Text = "Скасувати", AutoSize = true, DialogResult = DialogResult.Cancel };
@@ -54,7 +54,7 @@ namespace JewelryStore.Forms.Admin
             confirm.FlatStyle = FlatStyle.Flat;
             confirm.FlatAppearance.BorderSize = 0;
             foreach (Button button in new[] { add, phone, cancel, confirm }) { button.Height = 36; button.Cursor = Cursors.Hand; }
-            footer.Controls.AddRange(new Control[] { confirm, cancel });
+            footer.Controls.AddRange([confirm, cancel]);
             root.Controls.Add(footer, 0, 6);
             CancelButton = cancel;
             // No default accept action: Enter in the search must not charge the customer.
@@ -104,7 +104,12 @@ namespace JewelryStore.Forms.Admin
             search.Enabled = results.Enabled = add.Enabled = active;
             phone.Enabled = active && c != null;
             confirm.Enabled = !active || c != null;
-            info.Text = !active ? "Покупка без прив'язки до клієнта." : c == null ? "Оберіть клієнта. За однакових ПІБ уточніть особу." : $"Обрано: {c.FullName} | {c.Phone}";
+            if (!active)
+                info.Text = "Покупка без прив'язки до клієнта.";
+            else if (c == null)
+                info.Text = "Оберіть клієнта. За однакових ПІБ уточніть особу.";
+            else
+                info.Text = $"Обрано: {c.FullName} | {c.Phone}";
         }
 
         private void AddCustomer()
@@ -134,7 +139,7 @@ namespace JewelryStore.Forms.Admin
                 try { c.Phone = repository.UpdateCustomerPhone(c.Id, input.Text); dialog.DialogResult = DialogResult.OK; }
                 catch (Exception ex) { MessageBox.Show(dialog, ex.Message, "Перевірка даних", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             };
-            dialog.Controls.AddRange(new Control[] { label, input, save, cancel });
+            dialog.Controls.AddRange([label, input, save, cancel]);
             dialog.AcceptButton = save;
             dialog.CancelButton = cancel;
             if (dialog.ShowDialog(this) == DialogResult.OK) { search.Clear(); RefreshResults(c.Id); }

@@ -9,7 +9,7 @@ namespace JewelryStore
     // The existing shared catalog/customer schema and seed logic remain in Database.
     internal static class DatabaseInitializer
     {
-        private static readonly object Sync = new object();
+        private static readonly System.Threading.Lock Sync = new();
         private static bool initialized;
 
         internal static void Initialize()

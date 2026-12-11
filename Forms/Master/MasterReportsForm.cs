@@ -16,9 +16,6 @@ namespace JewelryStore.Forms.Master
             ("repairs_new", "Нові заявки на ремонт")
         };
 
-        // Якщо іншого відкритого вікна звітів ще немає — цей звіт відкриється при створенні
-        public static string? RequestedReportId;
-
         private static readonly string[] MasterReportIds =
             MasterReportMenuItems.Select(m => m.Id).ToArray();
 
@@ -38,13 +35,7 @@ namespace JewelryStore.Forms.Master
         {
             BuildContent();
 
-            string initial = RequestedReportId != null && MasterReportIds.Contains(RequestedReportId)
-                ? RequestedReportId
-                : MasterReportIds[0];
-
-            RequestedReportId = null;
-
-            ShowReport(initial);
+            ShowReport(MasterReportIds[0]);
         }
 
         // Перемикає звіт у ВЖЕ відкритому вікні (викликається напряму з лівої панелі,
@@ -200,9 +191,8 @@ namespace JewelryStore.Forms.Master
             copy.Weights.AddRange(source.Weights);
             foreach (var i in source.RightAligned) copy.RightAligned.Add(i);
 
-            foreach (var row in source.Rows)
-                if (row.Any(cell => cell.Contains(query, StringComparison.OrdinalIgnoreCase)))
-                    copy.Rows.Add(row);
+            copy.Rows.AddRange(source.Rows.Where(row =>
+                row.Any(cell => cell.Contains(query, StringComparison.OrdinalIgnoreCase))));
 
             copy.Summary.Add(("Знайдено рядків", copy.Rows.Count.ToString()));
             foreach (var item in source.Summary) copy.Summary.Add(item);

@@ -58,7 +58,7 @@ namespace JewelryStore.Forms.Admin
         {
             var tab = new TabPage(caption) { BackColor = background, Padding = new Padding(8) }; tabs.TabPages.Add(tab);
             var panel = CreatePanel(Color.White, 12); panel.Dock = DockStyle.Fill; panel.Padding = new Padding(14); tab.Controls.Add(panel);
-            var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = rows.Length, BackColor = Color.White }; foreach (var r in rows) t.RowStyles.Add(r); panel.Controls.Add(t); return t;
+            var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = rows.Length, BackColor = Color.White }; foreach (var r in rows) t.RowStyles.Add(r); panel.Controls.Add(t); return t; 
         }
         private void BuildEstimates()
         {
@@ -92,14 +92,14 @@ namespace JewelryStore.Forms.Admin
             orders.CellDoubleClick += (s, e) =>
             {
                 if (e.RowIndex >= 0 && e.ColumnIndex == 1 && orders.Rows[e.RowIndex].Tag is OrderRow row)
-                    Run(() => OpenRepairClient(row.Order.ClientId));
+                    Run(() => OpenRepairClient(row.Order));
             };
             orders.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
             orders.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
             orders.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
             orders.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             t.Controls.Add(orders, 0, 4); t.Controls.Add(orderDetails, 0, 5);
-            var b = Buttons(); b.Controls.Add(MakeButton(next, "Наступна дія", Advance, true)); b.Controls.Add(MakeButton(pickup, "Квитанція PDF", () => Export(false))); b.Controls.Add(MakeButton(payment, "Оплата PDF", () => Export(true))); b.Controls.Add(MakeButton(label, "Етикетка PDF", ExportLabel)); b.Controls.Add(MakeButton(openClient, "Картка клієнта", () => { if (SelectedOrder() is OrderRow row) OpenRepairClient(row.Order.ClientId); })); t.Controls.Add(b, 0, 6);
+            var b = Buttons(); b.Controls.Add(MakeButton(next, "Наступна дія", Advance, true)); b.Controls.Add(MakeButton(pickup, "Квитанція PDF", () => Export(false))); b.Controls.Add(MakeButton(payment, "Оплата PDF", () => Export(true))); b.Controls.Add(MakeButton(label, "Етикетка PDF", ExportLabel)); b.Controls.Add(MakeButton(openClient, "Картка клієнта", () => { if (SelectedOrder() is OrderRow row) OpenRepairClient(row.Order); })); t.Controls.Add(b, 0, 6);
             orderSearch.TextChanged += (s, e) => ApplyOrderFilters();
             masterFilter.SelectedIndexChanged += (s, e) => ApplyOrderFilters();
             deliveryFilter.SelectedIndexChanged += (s, e) => ApplyOrderFilters();
@@ -129,7 +129,15 @@ namespace JewelryStore.Forms.Admin
             foreach (var x in new[] { "Стан", "№ заявки", "Від кого", "Роль", "Дата (UTC)", "Повідомлення" }) notices.Columns.Add("c" + notices.Columns.Count, x);
             t.Controls.Add(notices, 0, 0); t.Controls.Add(noticeDetails, 0, 1); var b = Buttons(); b.Controls.Add(MakeButton(markRead, "Позначити прочитаним", () => { if (notices.CurrentRow?.Tag is AdminRepairNotice n) { workflow.MarkRead(n.Id); ReloadNotices(); } }, true)); t.Controls.Add(b, 0, 2);
         }
-        protected override void OnSearchChanged() { if (tabs == null) return; if (tabs.SelectedIndex == 0 && estimateSearch != null) estimateSearch.Text = searchBox.Text; else if (tabs.SelectedIndex == 1 && orderSearch != null) orderSearch.Text = searchBox.Text; }
+        protected override void OnSearchChanged()
+        {
+            if (tabs == null)
+                return;
+            if (tabs.SelectedIndex == 0 && estimateSearch != null)
+                estimateSearch.Text = searchBox.Text;
+            else if (tabs.SelectedIndex == 1 && orderSearch != null)
+                orderSearch.Text = searchBox.Text;
+        }
         private void Run(Action a) { try { a(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "JewelryStore", MessageBoxButtons.OK, MessageBoxIcon.Warning); } }
         private void ReloadAll() { ReloadEstimates(); ReloadOrders(); ReloadNotices(); }
         private void ReloadEstimates()
@@ -169,12 +177,20 @@ namespace JewelryStore.Forms.Admin
             if (customer.SelectedItem is not DemoCustomer c || estimates.SelectedItem is not RepairEstimate e) return;
             using var d = new Form { Text = "Телефон клієнта", StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, ClientSize = new Size(420, 135), MaximizeBox = false, MinimizeBox = false };
             var input = new TextBox { Left = 15, Top = 15, Width = 390, Text = string.IsNullOrWhiteSpace(c.Phone) ? e.Phone : c.Phone }; var ok = new Button { Text = "Зберегти", Left = 210, Top = 65, Width = 95, DialogResult = DialogResult.OK }; var cancel = new Button { Text = "Скасувати", Left = 310, Top = 65, Width = 95, DialogResult = DialogResult.Cancel }; d.Controls.AddRange(new Control[] { input, ok, cancel }); d.AcceptButton = ok; d.CancelButton = cancel;
-            if (d.ShowDialog(this) != DialogResult.OK) return; clients.UpdateCustomerPhone(c.Id, input.Text); LoadCustomers(e); SelectCustomerId(c.Id); paid.Checked = false;
+            if (d.ShowDialog(this) != DialogResult.OK)
+                return;
+            clients.UpdateCustomerPhone(c.Id, input.Text);
+            LoadCustomers(e);
+            SelectCustomerId(c.Id);
+            paid.Checked = false;
         }
         private void AcceptPayment()
         {
             if (estimates.SelectedItem is not RepairEstimate e || customer.SelectedItem is not DemoCustomer c || !paid.Checked) return;
-            if (MessageBox.Show(this, $"{e.Number}\nКлієнт: {c.FullName}\nПідтверджуєте отримання {e.Amount:N2} грн та самого виробу від клієнта?", "Підтвердження оплати", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            string phoneNotice = string.IsNullOrWhiteSpace(c.Phone) && !string.IsNullOrWhiteSpace(e.Phone)
+                ? $"\nТелефон {e.Phone} з оцінки буде збережено в картці клієнта. Перевірте його перед підтвердженням.\n"
+                : "";
+            if (MessageBox.Show(this, $"{e.Number}\nКлієнт: {c.FullName}{phoneNotice}\nПідтверджуєте отримання {e.Amount:N2} грн та самого виробу від клієнта?", "Підтвердження оплати", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             int id = workflow.AcceptPayment(e.Id, c.Id, true, true); paid.Checked = false; ReloadAll(); tabs.SelectedIndex = 1; ResetOrderFilters(); SelectOrder(id); MessageBox.Show(this, $"Заявку РМ-{id:000000} оформлено. Збережіть етикетку PDF, запакуйте виріб і передайте майстру.");
         }
         private void ReloadOrders()
@@ -241,9 +257,27 @@ namespace JewelryStore.Forms.Admin
         private sealed record OrderRow(RepairOrderRecord Order, AdminRepairState State);
         private OrderRow? SelectedOrder() => orders.CurrentRow?.Tag as OrderRow;
         private void SelectOrder(int id) { foreach (DataGridViewRow row in orders.Rows) if (row.Tag is OrderRow r && r.Order.Id == id) { orders.CurrentCell = row.Cells[0]; row.Selected = true; return; } }
-        private void OpenRepairClient(int clientId)
+        private void OpenRepairClient(RepairOrderRecord order)
         {
-            Navigator.Open<find_people>(this, page => page.OpenClientById(clientId));
+            string? phone = workflow.GetMissingClientPhoneForRepair(order.Id, order.ClientId);
+            if (phone is not null && MessageBox.Show(this,
+                $"У картці клієнта {order.ClientName} (ID {order.ClientId}) відсутній телефон.\n" +
+                $"В оцінці до заявки {order.OrderNumber} вказано: {phone}.\n\n" +
+                "Зберегти цей номер у картці клієнта? Підтверджуйте лише після перевірки номера.",
+                "Уточнення контактних даних", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+            {
+                try
+                {
+                    workflow.RestoreClientPhoneFromRepair(order.Id, order.ClientId, phone);
+                    ReloadOrders();
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                {
+                    MessageBox.Show(this, ex.Message, "JewelryStore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            Navigator.Open<find_people>(this, page => page.OpenClientById(order.ClientId));
         }
         private void ShowOrder()
         {
@@ -251,8 +285,26 @@ namespace JewelryStore.Forms.Admin
             openClient.Enabled = row != null; var r = row?.Order; var s = row?.State; orderDetails.Text = r == null ? "Оберіть заявку." : $"{r.OrderNumber} | {r.ClientName}\r\nТелефон: {r.ClientPhone}\r\n{r.JewelryName} | {r.Material} | Проба: {r.Fineness}\r\nРоботи: {r.WorkType}\r\nОплата: {r.PaymentStatus} | {r.Amount:N2} грн\r\n{r.Notes}";
             string action = s?.Status switch { "Прийнято" => "Отримано від майстра", "Отримано від майстра" => "Клієнта повідомлено", "Клієнта повідомлено" => "Видано клієнту", _ => "Наступна дія" }; next.Text = action; next.Enabled = s != null && s.MasterStatus == "Готово" && s.PaymentStatus == "Оплачено" && action != "Наступна дія"; pickup.Enabled = r != null && r.EstimatedReadyAt != DateTime.MinValue; payment.Enabled = r != null && r.PaymentStatus == "Оплачено" && r.PaidAt != DateTime.MinValue; label.Enabled = r != null && s != null && s.PaymentStatus == "Оплачено" && s.Status != "Скасовано"; if (!next.Enabled) { next.Text = "Дія недоступна"; next.BackColor = Color.Gainsboro; next.ForeColor = Color.DimGray; } else { next.BackColor = accent; next.ForeColor = Color.White; }
         }
-        private void Advance() { var row = SelectedOrder(); if (row == null || !next.Enabled) return; if (MessageBox.Show(this, $"{row.Order.OrderNumber}: {next.Text}?", "Підтвердження", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return; workflow.Advance(row.Order.Id, row.State.Status); ReloadOrders(); }
-        private void Export(bool isPayment) { var r = SelectedOrder()?.Order; if (r == null) return; if (isPayment && payment.Enabled) RepairDocumentPrinter.PrintPayment(r); if (!isPayment && pickup.Enabled) RepairDocumentPrinter.PrintPickup(r); }
+        private void Advance()
+        {
+            var row = SelectedOrder();
+            if (row == null || !next.Enabled)
+                return;
+            if (MessageBox.Show(this, $"{row.Order.OrderNumber}: {next.Text}?", "Підтвердження", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            workflow.Advance(row.Order.Id, row.State.Status);
+            ReloadOrders();
+        }
+        private void Export(bool isPayment)
+        {
+            var r = SelectedOrder()?.Order;
+            if (r == null)
+                return;
+            if (isPayment && payment.Enabled)
+                RepairDocumentPrinter.PrintPayment(r);
+            if (!isPayment && pickup.Enabled)
+                RepairDocumentPrinter.PrintPickup(r);
+        }
         private void ExportLabel()
         {
             var row = SelectedOrder(); if (row == null || !label.Enabled) return;

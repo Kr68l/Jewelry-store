@@ -116,8 +116,6 @@ namespace JewelryStore
             {
                 container.Page(page =>
                 {
-                    // Если строка подсвечивается ошибкой (старая версия QuestPDF),
-                    // замени на: page.Size(new PageSize(226, 700));
                     page.ContinuousSize(226);
 
                     page.Margin(12);

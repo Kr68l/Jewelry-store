@@ -119,6 +119,22 @@ namespace JewelryStore
                     Price INTEGER NOT NULL
                 );
 
+                CREATE TRIGGER IF NOT EXISTS TR_OrderItems_PositiveQuantity_Insert
+                BEFORE INSERT ON OrderItems
+                FOR EACH ROW
+                WHEN typeof(NEW.Quantity) <> 'integer' OR NEW.Quantity <= 0
+                BEGIN
+                    SELECT RAISE(ABORT, 'Order item quantity must be a positive integer.');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS TR_OrderItems_PositiveQuantity_Update
+                BEFORE UPDATE OF Quantity ON OrderItems
+                FOR EACH ROW
+                WHEN typeof(NEW.Quantity) <> 'integer' OR NEW.Quantity <= 0
+                BEGIN
+                    SELECT RAISE(ABORT, 'Order item quantity must be a positive integer.');
+                END;
+
                 CREATE TABLE IF NOT EXISTS MissingRequests (
                     Id INTEGER PRIMARY KEY AUTOINCREMENT,
                     Name TEXT NOT NULL,

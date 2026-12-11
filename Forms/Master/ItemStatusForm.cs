@@ -29,6 +29,26 @@ namespace JewelryStore.Forms.Master
             return dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(input.Text) ? input.Text.Trim() : null;
         }
         public void OpenRepair(string number) { Reset(); OnSearch(number); }
-        private void Advance() { if (!advance.Enabled || Selected is not MasterRepair r) return; string next = MasterRepository.Statuses[Array.IndexOf(MasterRepository.Statuses, r.Status) + 1]; if (MessageBox.Show(this, (next == "Прийнято в роботу" ? $"Підтверджуєте, що фізично отримали промаркований виріб {r.Number} від адміністратора?" : $"{r.Number}: {next}?"), "Підтвердження", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return; Repository.Advance(r, next); Reload(); if (next == "Готово") MessageBox.Show(this, "Ремонт завершено. Сповіщення записано; виріб доступний у «Готові прикраси»."); }
+        private void Advance()
+        {
+            if (!advance.Enabled || Selected is not MasterRepair r)
+                return;
+
+            int index = Array.IndexOf(MasterRepository.Statuses, r.Status);
+            if (index < 0 || index >= MasterRepository.Statuses.Length - 1)
+                return;
+
+            string next = MasterRepository.Statuses[index + 1];
+            string question = next == "Прийнято в роботу"
+                ? $"Підтверджуєте, що фізично отримали промаркований виріб {r.Number} від адміністратора?"
+                : $"{r.Number}: {next}?";
+            if (MessageBox.Show(this, question, "Підтвердження", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
+            Repository.Advance(r, next);
+            Reload();
+            if (next == "Готово")
+                MessageBox.Show(this, "Ремонт завершено. Сповіщення записано; виріб доступний у «Готові прикраси».");
+        }
     }
 }

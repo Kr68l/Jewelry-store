@@ -222,8 +222,7 @@ namespace JewelryStore.Forms.Master
                     }
                     else
                     {
-                        MasterReportsForm.RequestedReportId = id;
-                        Navigator.Open<MasterReportsForm>(this);
+                        Navigator.Open<MasterReportsForm>(this, page => page.ShowReport(id));
                     }
                 };
                 _menuPanel.Controls.Add(sub);

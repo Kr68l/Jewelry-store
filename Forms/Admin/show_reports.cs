@@ -436,11 +436,8 @@ namespace JewelryStore.Forms.Admin
             foreach (int index in source.RightAligned)
                 copy.RightAligned.Add(index);
 
-            foreach (var row in source.Rows)
-            {
-                if (row.Any(cell => cell.Contains(query, StringComparison.OrdinalIgnoreCase)))
-                    copy.Rows.Add(row);
-            }
+            copy.Rows.AddRange(source.Rows.Where(row =>
+                row.Any(cell => cell.Contains(query, StringComparison.OrdinalIgnoreCase))));
 
             copy.Summary.Add(("Знайдено рядків", copy.Rows.Count.ToString()));
 

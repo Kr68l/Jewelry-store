@@ -488,10 +488,12 @@ namespace JewelryStore.Forms.Admin
             countBadge.Text = $"{items.Count} виробів";
         }
 
-        private static string StatusText(JewelryItem item) =>
-            item.Stock > 2 ? "В наявності" :
-            item.Stock > 0 ? "Закінчується" :
-                             "Немає в наявності";
+        private static string StatusText(JewelryItem item) => item.Stock switch
+        {
+            > 2 => "В наявності",
+            > 0 => "Закінчується",
+            _ => "Немає в наявності"
+        };
 
         private static void MakeClickable(Control control, Action action)
         {

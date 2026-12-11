@@ -13,7 +13,7 @@ namespace JewelryStore
         {
             string digits = new string((phone ?? "").Where(c => c >= '0' && c <= '9').ToArray());
             if (digits.StartsWith("00380") && digits.Length == 14) digits = digits.Substring(2);
-            if (digits.Length == 10 && digits.StartsWith("0")) digits = "38" + digits;
+            if (digits.Length == 10 && digits.StartsWith('0')) digits = "38" + digits;
             return digits;
         }
 

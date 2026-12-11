@@ -53,11 +53,10 @@ namespace JewelryStore
             command.Parameters.AddWithValue(
                 "@material", (object?)material ?? DBNull.Value);
 
-            command.Parameters.AddWithValue(
-                "@stock",
-                inStock == null
-                    ? DBNull.Value
-                    : (object)(inStock.Value ? 1 : 0));
+            object stockFilter = DBNull.Value;
+            if (inStock.HasValue)
+                stockFilter = inStock.Value ? 1 : 0;
+            command.Parameters.AddWithValue("@stock", stockFilter);
 
             try
             {
@@ -86,7 +85,7 @@ namespace JewelryStore
             }
             catch (SqliteException ex)
             {
-                throw new Exception(
+                throw new InvalidOperationException(
                     "Ошибка загрузки ювелирных изделий." +
                     Environment.NewLine +
                     "Причина: " + ex.Message +
@@ -168,6 +167,24 @@ namespace JewelryStore
             int total,
             int? clientId = null)
         {
+            ArgumentNullException.ThrowIfNull(lines);
+            var orderLines = new List<CartLine>();
+            foreach (var line in lines)
+            {
+                int quantity = line.Quantity;
+                if (quantity <= 0)
+                {
+                    throw new InvalidOperationException(
+                        "Кількість товару повинна бути більшою за нуль.");
+                }
+
+                // Snapshot the validated quantity before beginning the transaction.
+                orderLines.Add(new CartLine(line.Item, quantity, line.SelectedRingSize));
+            }
+
+            if (orderLines.Count == 0)
+                throw new InvalidOperationException("Кошик порожній.");
+
             Database.Initialize();
 
             using var connection = Database.OpenConnection();
@@ -200,7 +217,7 @@ namespace JewelryStore
                 orderId = Convert.ToInt32(cmd.ExecuteScalar());
             }
 
-            foreach (var line in lines)
+            foreach (var line in orderLines)
             {
                 using (var stock = connection.CreateCommand())
                 {
@@ -209,7 +226,7 @@ namespace JewelryStore
                     stock.CommandText = @"
                         UPDATE Jewelry
                         SET Stock = Stock - @q
-                        WHERE Id = @id AND Stock >= @q";
+                        WHERE Id = @id AND @q > 0 AND Stock >= @q";
 
                     stock.Parameters.AddWithValue("@q", line.Quantity);
                     stock.Parameters.AddWithValue("@id", line.Item.Id);
