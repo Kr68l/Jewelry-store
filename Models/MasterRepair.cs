@@ -103,11 +103,13 @@ namespace JewelryStore
                     r.AdminStatus,
                     r.AssessmentNotes
                 }.Any(s => s.Contains(Query.Trim(), StringComparison.CurrentCultureIgnoreCase)))
-                    && Match(r.DisplayStatus, Status) && Match(r.ItemType, Type) && Match(r.Material, Material) && Match(r.Fineness, Fineness) && Match(r.WorkType, Work)
+                    && (Status == "В роботі" ? r.Active && r.Status != "Не почато" : Match(r.DisplayStatus, Status))
+                    && Match(r.ItemType, Type) && Match(r.Material, Material) && Match(r.Fineness, Fineness) && Match(r.WorkType, Work)
                     && (Urgency switch
                     {
                         "Прострочено" => r.Overdue,
                         "Термін сьогодні" => r.DueToday,
+                        "Потребують уваги" => r.Overdue || r.DueToday,
                         "Без терміну" => !r.Due.HasValue,
                         _ => true
                     })

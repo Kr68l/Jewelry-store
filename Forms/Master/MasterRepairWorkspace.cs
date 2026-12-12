@@ -113,6 +113,7 @@ namespace JewelryStore.Forms.Master
             {
                 "Прострочено",
                 "Термін сьогодні",
+                "Потребують уваги",
                 "Без терміну"
             });
             SetOptions(period, new[]

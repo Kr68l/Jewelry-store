@@ -1006,7 +1006,8 @@ namespace JewelryStore
                 SELECT Id, StartedAt, COALESCE(EndedAt, LastSeen),
                        (EndedAt IS NULL), @active
                 FROM WorkShifts
-                WHERE UserId = @user AND substr(StartedAt, 1, 10) BETWEEN @from AND @to
+                WHERE UserId = @user AND date(StartedAt) <= @to
+                    AND (date(COALESCE(EndedAt, LastSeen)) >= @from OR Id = @active)
                 ORDER BY StartedAt",
                 ("@from", D(from)), ("@to", D(to)),
                 ("@user", CurrentSession.UserId), ("@active", ShiftTracker.ActiveShiftId));
@@ -1027,25 +1028,26 @@ namespace JewelryStore
                 if (end < start)
                     end = start;
 
-                var key = start.Date;
+                DateTime rangeStart = from.Date;
+                DateTime rangeEnd = to.Date.AddDays(1);
+                DateTime cursor = start > rangeStart ? start : rangeStart;
+                DateTime limit = end < rangeEnd ? end : rangeEnd;
 
-                if (!days.TryGetValue(key, out var day))
+                while (cursor < limit)
                 {
-                    day = new WorkDay
+                    DateTime key = cursor.Date;
+                    DateTime nextDay = key.AddDays(1);
+                    DateTime partEnd = limit < nextDay ? limit : nextDay;
+                    if (!days.TryGetValue(key, out var day))
                     {
-                        Date = key,
-                        First = start,
-                        Last = end,
-                        Total = TimeSpan.Zero
-                    };
-
-                    days[key] = day;
+                        day = new WorkDay { Date = key, First = cursor, Last = partEnd };
+                        days[key] = day;
+                    }
+                    day.Total += partEnd - cursor;
+                    if (cursor < day.First) day.First = cursor;
+                    if (partEnd > day.Last) day.Last = partEnd;
+                    cursor = partEnd;
                 }
-
-                day.Total += end - start;
-
-                if (start < day.First) day.First = start;
-                if (end > day.Last) day.Last = end;
             }
 
             return days.Values.OrderBy(d => d.Date).ToList();

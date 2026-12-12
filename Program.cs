@@ -58,7 +58,16 @@ namespace JewelryStore
 
             using (instanceLock)
             {
-                Application.Run(new LoginForm());
+                try
+                {
+                    using var login = new LoginForm();
+                    Application.Run(login);
+                }
+                finally
+                {
+                    ShiftTracker.End();
+                    CurrentSession.UserId = 0;
+                }
             }
         }
     }

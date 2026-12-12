@@ -68,10 +68,6 @@ namespace JewelryStore
             BackColor = background;
             Font = new Font("Segoe UI", 9F);
 
-            // Смена начинается автоматически при запуске программы
-            // (повторные вызовы из других окон ничего не меняют)
-            ShiftTracker.Start();
-
             BuildShell();
 
             // Запоминаем окно, чтобы можно было переключаться между страницами
@@ -183,7 +179,7 @@ namespace JewelryStore
 
             var brand = new Label
             {
-                Text = "Адміністратор 1  ▼",
+                Text = "Адміністратор 1",
                 Dock = DockStyle.Left,
                 Width = 250,
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -202,6 +198,21 @@ namespace JewelryStore
             searchBox.TextChanged += (s, e) => OnSearchChanged();
 
             top.Controls.Add(searchBox);
+
+            var logoutButton = new Button
+            {
+                Text = "Вийти",
+                Dock = DockStyle.Right,
+                Width = 120,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = accent,
+                Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            logoutButton.FlatAppearance.BorderSize = 0;
+            logoutButton.Click += (_, _) => Navigator.Logout(this);
+            top.Controls.Add(logoutButton);
 
             // ----- Меню слева + рабочая область справа -----
             var body = new TableLayoutPanel
@@ -397,7 +408,7 @@ namespace JewelryStore
                 }
             };
 
-            FormClosed += (s, e) => shiftTimer.Stop();
+            Disposed += (_, _) => shiftTimer.Dispose();
 
             // Рабочая область справа
             contentHost.Dock = DockStyle.Fill;

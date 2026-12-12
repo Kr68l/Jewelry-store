@@ -687,9 +687,7 @@ namespace JewelryStore.Forms.Admin
             if (current == null)
                 return;
 
-            DeliveryRepository.SetStatus(current.Id, DeliveryStatus.Received);
-
-            LoadDeliveries(current.Id);
+            ChangeDeliveryStatus(DeliveryStatus.Received);
         }
 
         private void MarkNotReceived()
@@ -707,9 +705,24 @@ namespace JewelryStore.Forms.Admin
             if (answer != DialogResult.Yes)
                 return;
 
-            DeliveryRepository.SetStatus(current.Id, DeliveryStatus.NotReceived);
+            ChangeDeliveryStatus(DeliveryStatus.NotReceived);
+        }
 
-            LoadDeliveries(current.Id);
+        private void ChangeDeliveryStatus(string status)
+        {
+            if (current == null)
+                return;
+
+            int id = current.Id;
+            try
+            {
+                DeliveryRepository.SetStatus(id, status);
+                LoadDeliveries(id);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "JewelryStore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void AddDelivery()
