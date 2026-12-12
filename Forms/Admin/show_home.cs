@@ -31,6 +31,7 @@ namespace JewelryStore.Forms.Admin
             Text = "JewelryStore — Головна";
 
             searchBox.PlaceholderText = "Пошук прикраси...";
+            searchBox.Visible = false; // на Головній верхній пошук приховано — є свій нижче
 
             Database.Initialize();
 

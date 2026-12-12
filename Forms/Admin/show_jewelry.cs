@@ -88,7 +88,7 @@ namespace JewelryStore.Forms.Admin
             root.Controls.Add(actions, 0, 0);
 
             actions.Controls.Add(CreateActionCard(
-                "⚠", "Повідомити про відсутність", false,
+                "⚠", "Відсутність товару", false,
                 () => ShowMissingDialog(null)));
 
             actions.Controls.Add(CreateActionCard(
