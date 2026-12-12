@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -249,14 +250,67 @@ namespace JewelryStore.Forms.Admin
                     doc,
                     datePicker.Value.Date,
                     lines.Select(l => (l.JewelryId, l.Qty)));
-
-                DialogResult = DialogResult.OK;
-                Close();
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Не вдалося зберегти накладну:\n" + ex.Message, "Помилка",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            var offerPdf = MessageBox.Show(
+                $"Накладну {doc} збережено. Зберегти її у PDF?",
+                "JewelryStore",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+
+            if (offerPdf == DialogResult.Yes)
+                ExportInvoicePdf(doc);
+
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
+        // Печатна форма щойно створеної накладної (до підтвердження отримання) —
+        // той самий формат акта, що й після розбору, лише з очікуваною кількістю.
+        private void ExportInvoicePdf(string docNumber)
+        {
+            var delivery = DeliveryRepository.GetDeliveries()
+                .FirstOrDefault(d => d.Id == CreatedId);
+
+            if (delivery == null)
+                return;
+
+            var invoiceLines = DeliveryRepository.GetLines(CreatedId);
+
+            using var dialog = new SaveFileDialog
+            {
+                Title = "Зберегти накладну",
+                Filter = "PDF files (*.pdf)|*.pdf",
+                FileName = $"nakladna_{docNumber}.pdf",
+                DefaultExt = "pdf",
+                AddExtension = true
+            };
+
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            try
+            {
+                ReportPdf.Create(dialog.FileName, DeliveryRepository.BuildAct(delivery, invoiceLines));
+
+                Process.Start(new ProcessStartInfo(dialog.FileName)
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Не вдалося створити PDF:\n" + ex.Message,
+                    "Помилка",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
     }
