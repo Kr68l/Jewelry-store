@@ -22,6 +22,8 @@ namespace JewelryStore.Forms.Master
         private ReportDefinition _reportDef = null!;
 
         private ComboBox _periodCombo = null!;
+        private DateTimePicker _fromPicker = null!;
+        private DateTimePicker _toPicker = null!;
         private Label _titleLabel = null!;
         private Label _descLabel = null!;
         private Label _summaryLabel = null!;
@@ -104,17 +106,36 @@ namespace JewelryStore.Forms.Master
             head.Controls.Add(_titleLabel, 0, 0); head.Controls.Add(_descLabel, 0, 1); head.Controls.Add(pdfButton, 1, 0); head.SetRowSpan(pdfButton, 2); headerPanel.Controls.Add(head);
             _root.Controls.Add(headerPanel, 0, 0);
 
-            // ---------- Фільтр: лише період ----------
+            // ---------- Фільтр: період та довільні дати ----------
             var filterPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 0, 0, 12) };
 
             var periodContainer = new Panel { Width = 240, Height = 74 };
             periodContainer.Controls.Add(new Label { Text = "Період:", Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12, FontStyle.Bold) });
             _periodCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 236, Top = 32 };
             _periodCombo.Items.AddRange(ReportService.PeriodNames.Cast<object>().ToArray());
-            _periodCombo.SelectedIndexChanged += (s, e) => RefreshReport();
             periodContainer.Controls.Add(_periodCombo);
-
             filterPanel.Controls.Add(periodContainer);
+
+            _fromPicker = CreateDatePicker(DateTime.Today.AddDays(-29));
+            _toPicker = CreateDatePicker(DateTime.Today);
+            var fromContainer = CreateDateContainer("З:", _fromPicker);
+            var toContainer = CreateDateContainer("По:", _toPicker);
+            filterPanel.Controls.Add(fromContainer);
+            filterPanel.Controls.Add(toContainer);
+
+            fromContainer.Visible = false;
+            toContainer.Visible = false;
+
+            _periodCombo.SelectedIndexChanged += (s, e) =>
+            {
+                bool custom = _periodCombo.SelectedIndex == 5;
+                fromContainer.Visible = custom;
+                toContainer.Visible = custom;
+                RefreshReport();
+            };
+            _fromPicker.ValueChanged += (s, e) => RefreshReport();
+            _toPicker.ValueChanged += (s, e) => RefreshReport();
+
             _root.Controls.Add(filterPanel, 0, 1);
 
             // ---------- Итоги ----------
@@ -150,14 +171,40 @@ namespace JewelryStore.Forms.Master
             _root.Controls.Add(_grid, 0, 3);
         }
 
+        private static DateTimePicker CreateDatePicker(DateTime value) => new()
+        {
+            Format = DateTimePickerFormat.Custom,
+            CustomFormat = "dd.MM.yyyy",
+            Value = value,
+            Width = 176,
+            Top = 32
+        };
+
+        private static Panel CreateDateContainer(string caption, DateTimePicker picker)
+        {
+            var container = new Panel { Width = 180, Height = 74 };
+            container.Controls.Add(new Label
+            {
+                Text = caption,
+                Dock = DockStyle.Top,
+                Height = 28,
+                Font = new Font("Segoe UI", 12, FontStyle.Bold)
+            });
+            container.Controls.Add(picker);
+            return container;
+        }
+
         protected override void OnSearch(string query) => ApplySearch(query);
 
         private void RefreshReport()
         {
+            if (_reportDef == null || _periodCombo.SelectedIndex < 0)
+                return;
+
             var period = ReportService.ResolvePeriod(
                 _periodCombo.SelectedIndex,
-                DateTime.Today.AddDays(-29),
-                DateTime.Today);
+                _fromPicker.Value,
+                _toPicker.Value);
 
             var query = new ReportQuery { From = period.From, To = period.To, PeriodText = period.Text };
 

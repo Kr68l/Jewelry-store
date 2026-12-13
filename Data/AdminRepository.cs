@@ -121,11 +121,8 @@ namespace JewelryStore
             using var db = Database.OpenConnection();
             using var cmd = db.CreateCommand();
             cmd.CommandText = @"
-                SELECT s.Id, jt.Name, m.Name, '', s.SaleDate, s.Price, 'Sales', ''
-                FROM Sales s JOIN JewelryTypes jt ON jt.Id=s.JewelryTypeId JOIN Materials m ON m.Id=s.MaterialId
-                WHERE s.ClientId=@id
-                UNION ALL
-                SELECT oi.Id, jt.Name, m.Name, CASE WHEN j.Fineness>0 THEN CAST(j.Fineness AS TEXT) ELSE '' END,
+                SELECT oi.Id, jt.Name, m.Name, 
+                        CASE WHEN j.Fineness>0 THEN CAST(j.Fineness AS TEXT) ELSE '' END,
                        o.CreatedAt, oi.Price * oi.Quantity, 'OrderItems', j.Name
                 FROM OrderItems oi JOIN Orders o ON o.Id=oi.OrderId JOIN Jewelry j ON j.Id=oi.JewelryId
                 JOIN JewelryTypes jt ON jt.Id=j.JewelryTypeId JOIN Materials m ON m.Id=j.MaterialId

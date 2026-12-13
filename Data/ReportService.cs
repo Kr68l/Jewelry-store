@@ -438,7 +438,6 @@ namespace JewelryStore
 
             var rows = Select(@"
                 SELECT c.Id, c.FullName, c.CreatedAt,
-                       (SELECT COUNT(*) FROM Sales s WHERE s.ClientId = c.Id) +
                        (SELECT COUNT(*) FROM Orders o JOIN OrderItems oi ON oi.OrderId = o.Id
                         WHERE o.ClientId = c.Id)
                 FROM Clients c

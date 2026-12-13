@@ -31,8 +31,6 @@ namespace JewelryStore
 
             command.CommandText = @"
                 WITH Purchases AS (
-                    SELECT ClientId, JewelryTypeId, MaterialId FROM Sales
-                    UNION ALL
                     SELECT o.ClientId, j.JewelryTypeId, j.MaterialId
                     FROM Orders o JOIN OrderItems oi ON oi.OrderId = o.Id
                     JOIN Jewelry j ON j.Id = oi.JewelryId
