@@ -75,14 +75,6 @@ namespace JewelryStore
                     CreatedAt TEXT NOT NULL
                 );
 
-                CREATE TABLE IF NOT EXISTS Sales (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ClientId INTEGER NOT NULL REFERENCES Clients(Id),
-                    JewelryTypeId INTEGER NOT NULL REFERENCES JewelryTypes(Id),
-                    MaterialId INTEGER NOT NULL REFERENCES Materials(Id),
-                    SaleDate TEXT NOT NULL,
-                    Price REAL NOT NULL
-                );
 
                 CREATE TABLE IF NOT EXISTS Jewelry (
                     Id INTEGER PRIMARY KEY,
